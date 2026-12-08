@@ -1,0 +1,6 @@
+# Managed by smith: seeded into a new persistent home only once (handover 12.2).
+# Smith owns cold resume of the primary agent; Herdr must not resume agents
+# itself. Changing this key is detected before managed start/resume and
+# reported as a configuration conflict instead of being overwritten.
+[session]
+resume_agents_on_restore = false

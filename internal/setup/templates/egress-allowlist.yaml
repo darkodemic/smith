@@ -1,0 +1,37 @@
+# Starting egress allowlist for restricted-egress sessions (ADR-0006).
+# Review it: a host here lets every session reach that host over CONNECT on
+# the listed ports. Wildcards start with "*." and match one or more labels.
+# Remove what you do not use; add what your work needs. A session created with
+# `--egress public` (allowed only when egress.mode is public in config.yaml)
+# may reach any public host on egress.public_ports as well; this list still
+# decides everything for sessions in the default allowlist mode, and private,
+# loopback and metadata addresses are denied in both modes.
+schema_version: 1
+entries:
+  # LLM providers
+  - {host: api.anthropic.com, ports: [443], description: Claude API}
+  - {host: api.openai.com, ports: [443], description: OpenAI API}
+  - {host: chatgpt.com, ports: [443], description: Codex login}
+  - {host: auth.openai.com, ports: [443], description: Codex login}
+  # Source hosting
+  - {host: github.com, ports: [443], description: git over HTTPS}
+  - {host: api.github.com, ports: [443]}
+  - {host: "*.githubusercontent.com", ports: [443], description: raw files and release assets}
+  - {host: gitlab.com, ports: [443]}
+  # Package registries
+  - {host: registry.npmjs.org, ports: [443]}
+  - {host: pypi.org, ports: [443]}
+  - {host: files.pythonhosted.org, ports: [443]}
+  - {host: proxy.golang.org, ports: [443]}
+  - {host: sum.golang.org, ports: [443]}
+  - {host: crates.io, ports: [443]}
+  - {host: static.crates.io, ports: [443]}
+  - {host: index.crates.io, ports: [443]}
+  # Container images and tooling
+  - {host: registry-1.docker.io, ports: [443], description: dockerd image pulls}
+  - {host: auth.docker.io, ports: [443]}
+  - {host: production.cloudflare.docker.com, ports: [443]}
+  - {host: "*.ubuntu.com", ports: [443, 80], description: apt inside sessions}
+  - {host: herdr.dev, ports: [443], description: Herdr update check and agent detection manifests}
+  - {host: mise.jdx.dev, ports: [443], description: mise release metadata}
+  - {host: objects.githubusercontent.com, ports: [443]}

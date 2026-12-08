@@ -1,0 +1,3 @@
+# Built helper binaries are placed here by the image pipeline; never commit them.
+*
+!.gitignore

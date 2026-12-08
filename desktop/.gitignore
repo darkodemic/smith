@@ -1,0 +1,9 @@
+# Build output of smith-desktop.
+/bin/
+# The frontend's dependencies and its production build; the build is
+# embedded into the binary (main.go).
+/frontend/node_modules/
+/frontend/dist/
+# TypeScript bindings generated from package services by `go tool wails3
+# generate bindings` (task desktop:bindings); never edited, never committed.
+/frontend/bindings/

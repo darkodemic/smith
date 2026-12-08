@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The mark of smith-desktop: an anvil on the application's accent colour.
+     The same drawing as desktop/frontend/src/components/logo.tsx. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="256" height="256">
+  <rect width="24" height="24" rx="6" fill="#f08a24"/>
+  <path fill="#2b1a08" d="M5.5 8.25h9.75c1.6 0 2.9.9 3.5 2.25h-5.1c-.5 1.5-1.4 2.55-2.65 3.1v1.15h2.25v2H8v-2h1.75v-1.2C8 12.9 6.4 11.1 5.5 8.25Z"/>
+</svg>

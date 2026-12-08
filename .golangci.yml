@@ -1,0 +1,60 @@
+version: "2"
+run:
+  timeout: 5m
+  build-tags:
+    - integration
+linters:
+  default: standard
+  exclusions:
+    rules:
+      # Test fixtures legitimately contain fake credentials and control bytes.
+      - path: _test\.go
+        linters:
+          - gosec
+  enable:
+    - bodyclose
+    - gosec
+    - misspell
+    - nolintlint
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      # Terminal output helpers write to stdout/stderr; a failed write there
+      # has no meaningful recovery path in a CLI.
+      exclude-functions:
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - fmt.Fprint
+    gosec:
+      excludes:
+        # G204: subprocess launched with variable; every exec in this codebase
+        # uses validated argv and is reviewed at the call site.
+        - G204
+        # G301, G302, G306: directory and file modes. Smith chooses every
+        # mode on purpose (files sshd and the sandbox user must read, the
+        # 0751 state directory, 0644 units and drop-ins); the review of
+        # October 2026 found 77 such sites, each suppressed by hand, none
+        # a defect. The mode is part of what a reviewer reads at the call.
+        - G301
+        - G302
+        - G306
+        # G304: file opened from a variable path. Every such path is built
+        # from validated components (securedir, transfer paths, the
+        # configuration); the taint rules G703 and G704 stay on and are
+        # answered site by site.
+        - G304
+    nolintlint:
+      # A directive names its linter and says why; one that no longer
+      # suppresses anything is removed, so the suppressions stay honest.
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/darkodemic/smith

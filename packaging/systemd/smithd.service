@@ -1,0 +1,84 @@
+# Smith host daemon (ADR-0003). Runs as the runtime account but in the
+# system slice, so the aggregate workload limits on the runtime account's
+# slice never apply to the control plane.
+#
+# This is the static part of the unit (ADR-0017 D1): it carries only what the
+# code decides. Everything that depends on the host, the runtime uid behind
+# user@<uid>.service, XDG_RUNTIME_DIR, DOCKER_HOST and the writable runtime
+# directory, comes from the drop-in smithd.service.d/50-smith-host.conf that
+# `smith install --apply` writes. Without that drop-in the daemon has no socket
+# to talk to; edit neither by hand, re-run smith install.
+[Unit]
+Description=Smith host daemon
+Documentation=https://github.com/darkodemic/smith
+# The egress boundary (ADR-0002) is the smith_egress table that
+# smith-nft.service loads. Requires= makes this unit fail closed: without the
+# table the daemon does not start, and when the table unit is stopped the
+# daemon stops with it, instead of running sandboxes with no egress rule.
+After=network.target smith-nft.service
+Requires=smith-nft.service
+
+[Service]
+Type=simple
+User=smith-runtime
+Group=smith-control
+# The root preflight (ADR-0009): smithd writes one token file per sandbox
+# into the egress token directory and smith-egress, a different account,
+# reads them, so the directory must carry the proxy's group with the setgid
+# bit, which only root can set. The preflight runs with "+", that is as
+# root; it works on file descriptors and never follows a symbolic link, so
+# the runtime account, which owns /run/smith, cannot redirect it to
+# another directory (`install -d` on a link would have changed the link's
+# target). It also refuses to let the daemon start while the smith_egress
+# table is not loaded. /run is a tmpfs, so this is redone at every start.
+ExecStartPre=+/usr/bin/smithd --preflight --config /etc/smith/config.yaml
+ExecStart=/usr/bin/smithd --config /etc/smith/config.yaml
+# Both directories are traversable by everyone (no listing): smith-egress
+# reads the token directory under the runtime directory and smith-access the
+# access manifest under the state directory. The control socket itself is
+# 0660 smith-runtime:smith-control, so only that group can talk to smithd.
+RuntimeDirectory=smith
+RuntimeDirectoryMode=0751
+RuntimeDirectoryPreserve=yes
+StateDirectory=smith
+StateDirectoryMode=0751
+Restart=on-failure
+RestartSec=2s
+# The per-sandbox ingress relays run as transient units in the runtime
+# account's user manager (ADR-0008 option B), and only on a host without
+# that manager as detached children of this unit. For that fallback the
+# default KillMode=control-group would SIGTERM them together with the daemon
+# on every restart, dropping every live SSH, VS Code and Herdr connection,
+# which ADR-0001 forbids. KillMode=process leaves them running; Reconcile
+# re-adopts them through /proc after the restart.
+KillMode=process
+MemoryMax=1G
+OOMScoreAdjust=-500
+# Hardening: the daemon needs the control socket, the docker socket and the
+# user manager's bus (AF_UNIX), the relay ports and the egress proxy
+# (AF_INET, AF_INET6), interface listing (AF_NETLINK), the state directory
+# and the runtime account's /run/user directory, and nothing else. The
+# preflight above runs with full privileges regardless of these lines.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+# The host drop-in adds /run/user/<uid> to this list.
+ReadWritePaths=/var/lib/smith
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+# Loads the Smith nftables tables (ADR-0002) without touching the
+# distribution's own ruleset file.
+[Unit]
+Description=Smith nftables rules
+Documentation=https://github.com/darkodemic/smith
+After=nftables.service network-pre.target
+Before=smith-egress.service smithd.service
+# A distribution's nftables.service typically starts with `flush ruleset`,
+# which removes the Smith tables. PartOf= propagates a stop or restart of
+# that unit to this one, so the tables are loaded again right after the
+# flush instead of staying gone until the next `smith install --apply`. On
+# a host without nftables.service the line is ignored.
+PartOf=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=nft -f /etc/smith/nft/smith.nft
+ExecReload=nft -f /etc/smith/nft/smith.nft
+ExecStop=-nft delete table inet smith_egress
+ExecStop=-nft delete table inet smith_ssh
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,35 @@
+# Weekly update pull requests for the two kinds of pins Dependabot can read
+# (ADR-0039): the actions in .github/workflows/, which are pinned to commit
+# SHAs, and the Go modules in go.mod. The tool versions in mise.toml and the
+# mise version in ci.yml are outside its reach and are raised by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+  # smith-desktop (ADR-0041): its own Go module and the npm packages of its
+  # frontend. Wails is pinned exactly, and a bump of it is a deliberate
+  # change with the self-test and a look at the window repeated
+  # (desktop/README.md); Dependabot opens the pull request, a person
+  # decides.
+  - package-ecosystem: gomod
+    directory: /desktop
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /desktop/frontend
+    schedule:
+      interval: weekly
+    # TypeScript 7 is the Go port, and its package has no classic compiler
+    # API. typescript-eslint parses the frontend through that API (its peer
+    # range is "<6.1.0" up to 8.74.0), and the lint rules of ADR-0041 D6 run
+    # on its parser, so the frontend stays on the TypeScript 6 line until
+    # typescript-eslint supports 7 (typescript-eslint issue #10940).
+    ignore:
+      - dependency-name: typescript
+        versions: [">=7"]

@@ -1,0 +1,177 @@
+# The release pipeline in its minimal form (ADR-0042): a version tag on
+# `main` publishes a GitHub Release with the release tarball and SHA256SUMS,
+# and the text of the Release is the version's section of CHANGELOG.md.
+#
+# A pushed tag `v*` runs three jobs:
+#
+#   checks   the jobs of ci.yml on the tagged commit, called as a reusable
+#            workflow, so a tag gets what a pull request gets;
+#   build    the gates, `task release RELEASE=1` and `task release-smoke
+#            RELEASE=1`; the tarball, SHA256SUMS and the notes leave the job
+#            as a workflow artifact;
+#   publish  `gh release create` with that artifact, after the other two.
+#
+# While the repository is private, the last two steps are switched off
+# (operator, 27 November 2026): `build` uploads no artifact and `publish`
+# does not run, so a tag gets the checks, the gates, the build and the smoke
+# test, and no Release. The artifact storage quota of the account is used
+# up, and it refuses the upload. Both conditions read
+# `github.event.repository.private`, so the steps turn on by themselves in
+# the public repository (issue #24), where artifact storage is not metered.
+#
+# A pull request that touches the files the release is made from, and a
+# manual run (`workflow_dispatch`), run `build` alone as a dry run: the same
+# tasks without the release gates, the tarball as a workflow artifact, and
+# nothing published. A change of the pipeline is thereby tried before a tag
+# depends on it. On a pull request from a branch `release/...`, the one that
+# records the helper pins of a release, the dry run also applies the gates
+# about the lock (`PINS=1`), so a wrong pin fails there and not at the tag.
+#
+# The gates of a release, all in `build`, each refusing before anything is
+# published:
+#
+#   - the tag is vX.Y.Z or vX.Y.Z-rc.N, and `git describe` gives exactly it
+#     on a clean tree (two release tags on one commit would otherwise name
+#     the binaries after the other one);
+#   - the tagged commit is on `main`: every change reaches `main` through a
+#     pull request, so a tag elsewhere would publish code nobody merged;
+#   - the image lock has no PIN_REQUIRED, and every image helper compiled
+#     here has the SHA-256 the lock pins;
+#   - CHANGELOG.md has a section for the version (a release candidate takes
+#     `[Unreleased]`);
+#   - the extracted tarball reports the tag as its version and, with Go off
+#     PATH, answers `smith-imagebuild --print-inputs` from the shipped
+#     helpers without a refusal.
+#
+# A tag whose run fails has no Release: remove the tag, fix through a pull
+# request, tag the new commit (docs/runbooks/release.md).
+#
+# Permissions follow ci.yml (ADR-0039): the workflow reads the repository,
+# uses no repository secret, pins every action to a full commit SHA and takes
+# its tools from mise.toml. `publish` is the only job that may write. It
+# checks nothing out and runs no build tool or code of the repository: it
+# verifies the checksum of the artifact and hands the files to `gh`, with the
+# tag name passed through the environment, never pasted into the script.
+name: release
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Taskfile.yml
+      - cmd/smith-imagebuild/**
+      - images/versions.lock.yaml
+      - internal/packaging/**
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # The whole history with the tags: the version of the binaries is
+      # `git describe`, and the gate below asks whether the tagged commit is
+      # on origin/main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # As in ci.yml: only the tools the steps below call, and the mise
+      # binary itself pinned by version and SHA-256; raise the two values in
+      # both files together.
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.11.10
+          sha256: b603a4f48563fc379a794d9ea2cf9f709ed276c9141068604cb0c59fa3e674a9
+          install_args: go task
+      - name: tools
+        run: |
+          for tool in go task; do
+            pinned="$(mise which "$tool")"
+            found="$(command -v "$tool")"
+            if [ "$found" != "$pinned" ]; then
+              echo "::error::$tool on PATH is $found, not $pinned from mise.toml"
+              exit 1
+            fi
+          done
+          go version
+      - name: tag
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?'; then
+            echo "::error::the tag $TAG is not vX.Y.Z or vX.Y.Z-rc.N"
+            exit 1
+          fi
+          describe="$(git describe --tags --always --dirty)"
+          if [ "$describe" != "$TAG" ]; then
+            echo "::error::git describe gives $describe for the commit of the tag $TAG"
+            exit 1
+          fi
+          if ! git rev-parse --verify --quiet origin/main >/dev/null; then
+            echo "::error::origin/main was not fetched, so the tag cannot be checked against it"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::the commit of the tag $TAG is not on main"
+            exit 1
+          fi
+      - name: release
+        if: github.event_name == 'push'
+        run: |
+          task release RELEASE=1
+          task release-smoke RELEASE=1
+      # PINS is 1 on a pull request from a release/... branch and empty
+      # otherwise; it comes from an expression, so the branch name itself
+      # never reaches the shell.
+      - name: dry-run
+        if: github.event_name != 'push'
+        env:
+          PINS: ${{ startsWith(github.head_ref, 'release/') && '1' || '' }}
+        run: |
+          task release ${PINS:+PINS=1}
+          task release-smoke ${PINS:+PINS=1}
+      # Off in a private repository, see the head of this file. The notice
+      # keeps a green run there from being read as a published release.
+      - name: private repository, nothing uploaded
+        if: github.event.repository.private
+        run: |
+          echo "::notice::private repository, the tarball was built and checked; no artifact is uploaded and no Release is published (ADR-0042 D4)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !github.event.repository.private }}
+        with:
+          name: release
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: ${{ github.event_name == 'push' && !github.event.repository.private }}
+    needs: [checks, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: publish
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum -c SHA256SUMS
+          prerelease=""
+          case "$TAG" in
+            *-rc.*) prerelease="--prerelease" ;;
+          esac
+          gh release create "$TAG" --verify-tag --title "Smith ${TAG#v}" --notes-file RELEASE_NOTES.md $prerelease smith-*.tar.gz SHA256SUMS

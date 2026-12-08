@@ -1,0 +1,49 @@
+# Session sshd configuration of the VM guest (ADR-0037 D4, plan P1 and P4).
+# The daemon listens only on the guest loopback; the host reaches it through
+# the vsock bridge of smith-session-init, and the host-side relay is the only
+# way in for the operator. The control channel of smithd is a root login with
+# the per-runtime key the seed share carries; dev logs in with the session's
+# authorized keys, as in the container.
+Port 2222
+ListenAddress 127.0.0.1
+HostKey /run/smith-identity/ssh_host_ed25519_key
+PidFile /run/smith-sshd.pid
+StrictModes yes
+AllowUsers dev root
+PermitRootLogin no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+UsePAM no
+AllowAgentForwarding no
+X11Forwarding no
+PermitTunnel no
+PermitUserEnvironment no
+PermitUserRC no
+GatewayPorts no
+AcceptEnv LANG LC_*
+# smith-session-init writes one drop-in here before sshd starts, carrying the
+# PATH below plus the session's proxy environment (ADR-0009). sshd applies
+# only the first SetEnv directive it reads, so the include has to come before
+# the fallback and the drop-in has to repeat PATH.
+Include /run/smith-sshd/*.conf
+SetEnv PATH=/home/dev/.local/share/mise/shims:/home/dev/.local/bin:/usr/local/bin:/usr/bin:/bin
+Subsystem sftp internal-sftp
+LogLevel VERBOSE
+# The operator's user: the session's authorized keys, local forwarding for
+# VS Code and app ports, nothing else.
+Match User dev
+    AuthorizedKeysFile /run/smith-access/authorized_keys
+    AllowTcpForwarding local
+    PermitOpen 127.0.0.1:* localhost:* [::1]:*
+    AllowStreamLocalForwarding no
+# The control channel: only the key smithd generated for this runtime, only
+# commands, no forwarding of any kind (plan P1).
+Match User root
+    PermitRootLogin prohibit-password
+    AuthorizedKeysFile /run/smith-identity/control_authorized_keys
+    AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    PermitTTY yes

@@ -1,0 +1,69 @@
+name: Bug report
+description: Something in Smith does not work as documented or as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A vulnerability does not belong here. Report it privately, as [SECURITY.md](https://github.com/darkodemic/smith/blob/main/SECURITY.md) describes.
+
+        Never paste real credentials, tokens or private keys. Smith redacts secrets in its own output, but check what you paste.
+  - type: textarea
+    id: version
+    attributes:
+      label: Smith version
+      description: The output of `smith version`, or the commit when you run a build from source.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: distribution
+    attributes:
+      label: Host distribution and version
+      description: The `PRETTY_NAME` line of `/etc/os-release`, and the kernel (`uname -r`) when it may matter.
+      placeholder: Arch Linux, kernel 6.12.1
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Backend
+      description: The backend of the sandbox the problem shows on. A sandbox is a container under rootless Docker unless it was created with the VM profile.
+      options:
+        - Rootless Docker (container sandbox)
+        - VM (QEMU/KVM guest)
+        - Both, or the problem does not involve a sandbox
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, with the exact error text.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands in order, from a state someone else can reach.
+      placeholder: |
+        1. smith up --task "..."
+        2. smith attach 1
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: smith doctor output
+      description: The output of `smith doctor`, when the problem may depend on the host setup. Check it for secrets, host names and account names you do not want public before you paste it.
+      render: text
+    validations:
+      required: false

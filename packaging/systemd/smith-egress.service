@@ -1,0 +1,85 @@
+# Smith egress proxy (ADR-0006). Runs under its own account, which
+# `smith install --apply` creates. The token directory is written by smithd
+# (smith-runtime) and must be readable by group smith-egress; files are 0640.
+# smithd's MCP gateway listens there too (mcp-gateway.sock, 0660): the proxy
+# hands it plain HTTP requests for mcp.smith.internal (ADR-0025 D10). A
+# read-only path still allows connect(), and AF_UNIX is an allowed family.
+#
+# This is the static part of the unit (ADR-0017 D1). The one host value, the
+# listen address from egress.proxy_port, reaches the proxy through the
+# SMITH_EGRESS_LISTEN variable: this file sets the code's default so the unit
+# is complete on its own, and the drop-in smith-egress.service.d/50-smith-host.conf
+# that smith install writes sets the host's value, which wins because drop-ins are
+# read after the unit. systemd expands ${SMITH_EGRESS_LISTEN} into a single
+# argument when it starts the process, so `systemctl show -p ExecStart` prints
+# the variable and `systemctl show -p Environment` prints the effective value.
+[Unit]
+Description=Smith egress proxy (allowlist proxy: CONNECT and plain HTTP)
+Documentation=https://github.com/darkodemic/smith
+# After smithd as well: smithd's unit creates the token directory this unit
+# marks read-only, and a path that does not exist yet is skipped by the
+# sandbox rather than mounted (ADR-0004, ADR-0009). Ordering only; the
+# proxy does not need smithd to be running to answer, it needs the tokens.
+# The smith_egress table (ADR-0002) is required: without it the proxy would
+# be the only thing between a sandbox and the network while nothing forces
+# the sandbox through it, so the proxy fails closed together with the table.
+After=network-online.target smith-nft.service smithd.service
+Requires=smith-nft.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=smith-egress
+Group=smith-egress
+Environment=SMITH_EGRESS_LISTEN=127.0.0.1:3128
+ExecStart=/usr/bin/smith-egress \
+    -listen ${SMITH_EGRESS_LISTEN} \
+    -allowlist /etc/smith/egress-allowlist.yaml \
+    -tokens-dir /run/smith/egress-tokens \
+    -audit /var/log/smith/egress-audit.jsonl
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2s
+# The audit log directory is made by `smith install` as
+# smith-egress:smith-control, mode 2750: the files written here take the
+# control group from the setgid bit, and with this UMask they are 0640, so
+# smithd reads them for `smith egress log` without being a member of the
+# proxy's group (the token directory does the same the other way round).
+# LogsDirectory= would give the directory back to the proxy's own group at
+# every start. A missing directory is skipped here, and the proxy then says
+# itself that it cannot open the audit log.
+UMask=0027
+ReadWritePaths=-/var/log/smith
+LimitNOFILE=65536
+
+# Hardening: the proxy needs nothing but sockets, the allowlist and tokens.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+# AF_NETLINK is what net.Interfaces needs: the proxy re-reads the host's own
+# addresses and on-link prefixes every minute to deny them to sandboxes.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallArchitectures=native
+ReadOnlyPaths=/etc/smith/egress-allowlist.yaml -/run/smith/egress-tokens
+
+[Install]
+WantedBy=multi-user.target

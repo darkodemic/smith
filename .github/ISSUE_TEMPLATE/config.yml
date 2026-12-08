@@ -1,0 +1,8 @@
+# Issue template chooser. Blank issues are off, so a report arrives through
+# one of the forms in this folder. A vulnerability never goes into an issue:
+# the link below opens a private advisory, the channel SECURITY.md describes.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/darkodemic/smith/security/advisories/new
+    about: Never in a public issue. This opens a private advisory that only the maintainer can read; SECURITY.md says what a useful report contains.

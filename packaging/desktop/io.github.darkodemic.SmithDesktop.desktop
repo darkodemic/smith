@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Smith
+GenericName=Coding-agent sandboxes
+Comment=Graphical client of smithd: sandboxes, projects, auth profiles and access
+Exec=smith-desktop
+Icon=io.github.darkodemic.SmithDesktop
+Terminal=false
+Categories=Development;
+Keywords=sandbox;agent;coding;
+StartupNotify=true
+StartupWMClass=io.github.darkodemic.SmithDesktop

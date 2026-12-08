@@ -1,0 +1,54 @@
+# Managed by `smith install`; re-run smith install instead of editing by hand.
+# Smith accounts only ever authenticate with public keys resolved by the
+# smith-authorized-keys helper (handover 14.2, 16.1, 18.1).
+{{- if .AllowUsers}}
+AllowUsers smith-gateway smith-operator
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+{{- end}}
+
+Match User smith-gateway
+    AuthenticationMethods publickey
+    PubkeyAuthentication yes
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    AuthorizedKeysFile none
+    AuthorizedKeysCommand {{.Libexec}}/smith-authorized-keys %u %t %k
+    AuthorizedKeysCommandUser smith-access
+    MaxSessions 0
+    PermitTTY no
+    AllowTcpForwarding local
+    PermitOpen any
+    AllowStreamLocalForwarding no
+    AllowAgentForwarding no
+    X11Forwarding no
+    PermitTunnel no
+    GatewayPorts no
+    PermitUserRC no
+    # A client that went away (a laptop lid) is noticed within 90 s, so its
+    # forwardings do not hold the relay's connection slots until TCP gives up.
+    ClientAliveInterval 30
+    ClientAliveCountMax 3
+
+Match User smith-operator
+    AuthenticationMethods publickey
+    PubkeyAuthentication yes
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    AuthorizedKeysFile none
+    AuthorizedKeysCommand {{.Libexec}}/smith-authorized-keys %u %t %k
+    AuthorizedKeysCommandUser smith-access
+    ForceCommand {{.Libexec}}/smith-control-stdio
+    MaxSessions 1
+    PermitTTY no
+    AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    AllowAgentForwarding no
+    X11Forwarding no
+    PermitTunnel no
+    GatewayPorts no
+    PermitUserRC no
+    ClientAliveInterval 30
+    ClientAliveCountMax 3
+
+Match all

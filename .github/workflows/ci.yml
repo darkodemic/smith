@@ -1,0 +1,147 @@
+# The checks of the git hooks (lefthook.yml, ADR-0036) and a secret scan, on
+# every push to main and on every pull request (ADR-0039). A hook check runs
+# here as the same command, so the workflow catches what a skipped hook let
+# through: the CLAUDE.md/AGENTS.md mirror, go mod tidy, build, lint, tests
+# and govulncheck. The secret scan (`task secrets`, gitleaks over the git
+# history) and the macOS cross-compile of the client (`task client-darwin`)
+# run only here. Integration tests need a rootless Docker daemon
+# and run on the development host only.
+#
+# Tool versions come from mise.toml alone: mise-action installs Go, task,
+# golangci-lint, govulncheck and gitleaks from it, and the `tools` step fails
+# when one of them is not the mise-installed one, so `task lint` and
+# `task vuln` never reach their fallbacks and the runner's own Go is never
+# used. Only mise itself is pinned here, by version and by the SHA-256 of its
+# binary.
+#
+# Every action is pinned to a full commit SHA, with the release it belongs to
+# in the trailing comment; Dependabot (.github/dependabot.yml) raises the SHA
+# and the comment together.
+#
+# The workflow uses no repository secret and only reads the repository
+# (`permissions: contents: read`), so it runs the same on a pull request from
+# a fork, where secrets are withheld and the token is read-only. The one
+# credential is the automatic `github.token`: checkout fetches with it and
+# does not keep it in .git/config (`persist-credentials: false`), mise-action
+# uses it against GitHub's API rate limit while it installs the tools and
+# does not hand it to the later steps.
+#
+# The release workflow (release.yml, ADR-0042 D4) calls this file as a
+# reusable workflow, so a tag gets the same checks from the same definition.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      # The whole history, because the secret scan reads every commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # `install_args` limits the install to the tools the steps below call;
+      # mise.toml also pins nfpm, go-licenses and lefthook, which CI does not
+      # need. `sha256` is the checksum of the mise binary itself: the
+      # `mise-v<version>-linux-x64` line of SHASUMS256.txt in the mise
+      # release. Dependabot does not update these two values; raise them
+      # together.
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.11.10
+          sha256: b603a4f48563fc379a794d9ea2cf9f709ed276c9141068604cb0c59fa3e674a9
+          install_args: go task golangci-lint go:golang.org/x/vuln/cmd/govulncheck gitleaks
+      # `mise which` fails for a tool mise has not installed, and the
+      # comparison fails when another binary of that name comes first on PATH.
+      - name: tools
+        run: |
+          for tool in go task golangci-lint govulncheck gitleaks; do
+            pinned="$(mise which "$tool")"
+            found="$(command -v "$tool")"
+            if [ "$found" != "$pinned" ]; then
+              echo "::error::$tool on PATH is $found, not $pinned from mise.toml"
+              exit 1
+            fi
+          done
+          mise ls --current --installed
+          go version
+      - name: mirror
+        run: diff CLAUDE.md AGENTS.md
+      - name: mod-tidy
+        run: go mod tidy -diff
+      - name: build
+        run: go build ./...
+      # The smith client must also build for macOS (ADR-0033, issue #40):
+      # a cross-compile and go vet for darwin/arm64 and darwin/amd64. Nothing
+      # is run or published; the step only catches a Linux-only call in a
+      # package the client shares with the daemon.
+      - name: client-darwin
+        run: task client-darwin
+      - name: lint
+        run: task lint
+      # The history of the checked-out commit: the merge of the pull request
+      # into main, a commit of main, or a tagged commit. checkout fetches
+      # every branch (fetch-depth: 0), and a scan of all of them would judge
+      # the unmerged branches of other pull requests by the allowlist of
+      # this one (ADR-0039 D5, addendum of 27 November 2026).
+      - name: secrets
+        run: task secrets SECRETS_REVS=HEAD
+      - name: test
+        run: task test
+      - name: vuln
+        run: task vuln
+
+  # smith-desktop, the graphical client (ADR-0041). It is a nested Go module
+  # with a web frontend, which the job above does not reach, so it has its
+  # own job with the same commands as its git hooks (`task desktop-lint`,
+  # `task desktop-test`) plus the build and the vulnerability checks.
+  #
+  # Go, task, golangci-lint, govulncheck and Node.js come from mise.toml; the
+  # npm packages from desktop/frontend/package-lock.json (`npm ci`); the
+  # wails3 command is a `tool` of desktop/go.mod. The one thing taken from
+  # the runner is what the application links: the GTK 4 and WebKitGTK 6.0
+  # development packages of the runner's Ubuntu release, the packages a
+  # distribution build uses too (docs/observations/desktop-spike.md,
+  # section 6).
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.11.10
+          sha256: b603a4f48563fc379a794d9ea2cf9f709ed276c9141068604cb0c59fa3e674a9
+          install_args: go task golangci-lint go:golang.org/x/vuln/cmd/govulncheck node
+      - name: tools
+        run: |
+          for tool in go task golangci-lint govulncheck node npm; do
+            pinned="$(mise which "$tool")"
+            found="$(command -v "$tool")"
+            if [ "$found" != "$pinned" ]; then
+              echo "::error::$tool on PATH is $found, not $pinned from mise.toml"
+              exit 1
+            fi
+          done
+          go version
+          node --version
+      - name: packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: lint
+        run: task desktop-lint
+      - name: test
+        run: task desktop-test
+      - name: build
+        run: task desktop-build
+      - name: cross
+        run: task desktop-cross
+      - name: vuln
+        run: task desktop-vuln

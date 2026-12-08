@@ -1,0 +1,10 @@
+{
+  "_comment": "Smith managed settings for Claude Code inside a sandbox (ADR-0010 addendum, 2026-09-11, operator decision). The sandbox is the trust boundary, so the one-time acceptance dialog of bypassPermissions mode is skipped here; the permission mode itself is chosen per launch by smithd in the --settings snapshot and can be changed through the agent setup (claude.permission_mode, ADR-0025). The env block turns off error reports, /feedback uploads and session quality surveys for every claude in the sandbox (finding #92, 2026-10-11, operator decision); DISABLE_TELEMETRY is deliberately not set because it also stops feature-flag fetching. DISABLE_UPDATES blocks every update path, the background check as well as `claude update` and `claude install` (T-0028, 2026-10-25): the version in a sandbox comes from the image and is moved by the image refresh (ADR-0027), and the home's launcher must never be replaced by a download.",
+  "skipDangerousModePermissionPrompt": true,
+  "env": {
+    "DISABLE_ERROR_REPORTING": "1",
+    "DISABLE_FEEDBACK_COMMAND": "1",
+    "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1",
+    "DISABLE_UPDATES": "1"
+  }
+}

@@ -1,0 +1,609 @@
+# Build, test and lint entry points, run with go-task (`task <name>`; pinned
+# in mise.toml, ADR-0023). `task` alone runs build; `task --list` names every
+# task. Integration tests need a rootless Docker daemon; point
+# SMITH_TEST_DOCKER_HOST at its socket (defaults to the current user's
+# rootless socket). Host-gated (T2) tests are skipped until
+# `smith setup --apply` has been run.
+#
+# Variables are overridden as arguments: `task packages RELEASE=1`,
+# `task image-helpers IMAGE_BIN=bin/linux-amd64`. From the environment only
+# SOURCE_DATE_EPOCH, SMITH_TEST_DOCKER_HOST, RELEASE and NFPM are read.
+version: '3'
+
+# A task that several others depend on (package-build under packages and
+# completions) runs once per invocation, as a make prerequisite did.
+run: once
+
+vars:
+  GO: go
+  BIN: bin
+  CMDS:
+    sh: ls cmd
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  COMMIT:
+    sh: git rev-parse --short HEAD 2>/dev/null || echo none
+  # SOURCE_DATE_EPOCH is the commit date: the build date baked into the
+  # binaries and every timestamp inside the packages come from it, so two
+  # builds of one commit are byte-identical (ADR-0017 D6). A build from a
+  # dirty tree carries -dirty in VERSION and the date of the last commit.
+  SOURCE_DATE_EPOCH:
+    sh: echo "${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 0)}"
+  DATE:
+    sh: date -u -d @{{.SOURCE_DATE_EPOCH}} +%Y-%m-%dT%H:%M:%SZ
+  LDFLAGS: >-
+    -X github.com/darkodemic/smith/internal/version.Version={{.VERSION}}
+    -X github.com/darkodemic/smith/internal/version.Commit={{.COMMIT}}
+    -X github.com/darkodemic/smith/internal/version.Date={{.DATE}}
+  # Package build (ADR-0017 D2): the same sources with the install paths of
+  # a native package injected into internal/paths. The defaults compiled
+  # into the code are the tarball layout under /usr/local; `task build`
+  # keeps those.
+  DIST: dist
+  PKG_BINDIR: /usr/bin
+  PKG_LIBEXEC: /usr/lib/smith
+  PKG_DATADIR: /usr/share/smith
+  PKG_UNITDIR: /usr/lib/systemd/system
+  PKG_LDFLAGS: >-
+    {{.LDFLAGS}}
+    -X github.com/darkodemic/smith/internal/paths.Bindir={{.PKG_BINDIR}}
+    -X github.com/darkodemic/smith/internal/paths.Libexecdir={{.PKG_LIBEXEC}}
+    -X github.com/darkodemic/smith/internal/paths.Datadir={{.PKG_DATADIR}}
+    -X github.com/darkodemic/smith/internal/paths.Unitdir={{.PKG_UNITDIR}}
+    -X github.com/darkodemic/smith/internal/paths.Mode=package
+  SMITH_TEST_DOCKER_HOST:
+    sh: echo "${SMITH_TEST_DOCKER_HOST:-unix:///run/user/$(id -u)/docker.sock}"
+  # Native packages (ADR-0017 D3, D9): nfpm, pinned in mise.toml, reads the
+  # recipes in packaging/nfpm/, which `task nfpm-recipes` generates from
+  # internal/packaging. RELEASE=1 makes `task packages` refuse anything but
+  # a clean exact tag.
+  PACKAGES: '{{.DIST}}/packages'
+  # Helper binaries that smith-imagebuild copies into the runtime image
+  # (ADR-0017 D5). A distribution package installs the contents of IMAGE_BIN
+  # under /usr/lib/smith/image/; smith-imagebuild in tarball mode compiles
+  # the set into bin/linux-amd64 itself on every build (T-0004), so the
+  # development image never needs this task. The build is
+  # reproducible: -trimpath drops the build directory, -buildvcs=false the
+  # commit and dirty state, -s -w the symbol tables, so two builds of one
+  # tree with one Go give identical bytes, which is what the SHA-256 pins in
+  # the lock rely on. The flags and the environment must stay in step with
+  # goBuild and helperBuildEnv in cmd/smith-imagebuild: the toolchain of
+  # go.mod (HELPER_TOOLCHAIN) and none of the operator's own GOFLAGS, GOAMD64
+  # or GOEXPERIMENT, which change the bytes without changing the tree.
+  IMAGE_BIN: '{{.DIST}}/image-bin'
+  IMAGE_HELPERS: smith-session-init smith-connect smith-fake-agent smith-git-credential
+  HELPER_TOOLCHAIN:
+    sh: >-
+      awk '$1 == "toolchain" { t = $2 } $1 == "go" { g = "go" $2 } END { if (t) print t; else print g }' go.mod
+  # Release tarball (ADR-0042 D2): the build tree without the sources, with
+  # SHA256SUMS and the release notes next to it.
+  RELEASE_DIR: '{{.DIST}}/release'
+
+tasks:
+  default:
+    desc: Same as build
+    cmds:
+      - task: build
+
+  build:
+    desc: Static binaries of every cmd/* into bin/
+    silent: true
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - mkdir -p {{.BIN}}
+      - for: {var: CMDS}
+        cmd: |
+          echo "building {{.ITEM}}"
+          {{.GO}} build -trimpath -ldflags "{{.LDFLAGS}}" -o {{.BIN}}/{{.ITEM}} ./cmd/{{.ITEM}}
+
+  # Every cmd/* in package mode, into dist/package/. These binaries expect
+  # to live in PKG_BINDIR and PKG_LIBEXEC; `smith setup` from one of them
+  # installs no binaries and refuses --dist.
+  package-build:
+    desc: Every cmd/* in package mode into dist/package/
+    silent: true
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - mkdir -p {{.DIST}}/package
+      - for: {var: CMDS}
+        cmd: |
+          echo "building {{.ITEM}} (package mode)"
+          {{.GO}} build -trimpath -ldflags "{{.PKG_LDFLAGS}}" -o {{.DIST}}/package/{{.ITEM}} ./cmd/{{.ITEM}}
+
+  # The static unit files a package ships into PKG_UNITDIR, rendered from
+  # the same templates setup uses, with the package binary directory in
+  # ExecStart. Host drop-ins are not rendered here; setup writes them.
+  units:
+    desc: Static systemd units of the package into dist/units/
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - mkdir -p {{.DIST}}/units
+      - '{{.GO}} run -trimpath -ldflags "{{.PKG_LDFLAGS}}" ./internal/setup/renderunits -out {{.DIST}}/units'
+
+  # The smith client for macOS: a Mac as a client of a Linux workstation
+  # (ADR-0033). Only cmd/smith is built; smithd, the proxy and the helpers
+  # are Linux programs. CI runs this so that a Linux-only call in a package
+  # the client shares with the daemon fails there (ADR-0039 D2); go vet runs
+  # with the same target, since it also type-checks the test files.
+  client-darwin:
+    desc: Cross-compile and vet the smith client for macOS (arm64, amd64) into dist/darwin-ARCH/
+    silent: true
+    env:
+      CGO_ENABLED: '0'
+      GOOS: darwin
+    cmds:
+      - for: [arm64, amd64]
+        cmd: |
+          echo "building smith for darwin/{{.ITEM}}"
+          GOARCH={{.ITEM}} {{.GO}} build -trimpath -ldflags "{{.LDFLAGS}}" -o {{.DIST}}/darwin-{{.ITEM}}/smith ./cmd/smith
+          GOARCH={{.ITEM}} {{.GO}} vet ./cmd/smith
+
+  test:
+    desc: Unit tests with the race detector
+    cmds:
+      - '{{.GO}} test -race -count=1 ./...'
+
+  lint:
+    desc: golangci-lint, or go vet when it is missing
+    silent: true
+    cmds:
+      - |
+        if command -v golangci-lint >/dev/null 2>&1; then golangci-lint run ./...
+        elif command -v mise >/dev/null 2>&1; then mise exec -- golangci-lint run ./...
+        else echo "golangci-lint not found, running go vet only"; {{.GO}} vet ./...; fi
+
+  # Vulnerability scan against the Go vulnerability database (stdlib and
+  # dependencies on call paths the code reaches). Pinned through mise.toml.
+  vuln:
+    desc: govulncheck against the Go vulnerability database
+    silent: true
+    cmds:
+      - |
+        if command -v govulncheck >/dev/null 2>&1; then govulncheck ./...
+        elif command -v mise >/dev/null 2>&1; then mise exec -- govulncheck ./...
+        else {{.GO}} run golang.org/x/vuln/cmd/govulncheck@latest ./...; fi
+
+  # Secret scan of the git history, against gitleaks' built-in rules and the
+  # allowlist in .gitleaks.toml (ADR-0039). By default it reads every commit
+  # reachable from any ref of the clone. `task secrets SECRETS_REVS=HEAD`
+  # reads the history of the checked-out commit alone, which is what CI
+  # runs: the allowlist is the one of the checked-out tree, and a branch
+  # someone else pushed is judged by its own pull request, with its own
+  # allowlist. Pinned through mise.toml. A finding is printed with its rule,
+  # file, line and commit and with the value redacted. There is no fallback
+  # to an unpinned gitleaks: without it the task fails.
+  secrets:
+    desc: gitleaks over the git history, findings redacted
+    silent: true
+    vars:
+      # The first three log options are the ones gitleaks 8.30.1 passes to
+      # `git log -p -U0` by itself. --remerge-diff (git 2.36 or newer) adds
+      # what a merge commit changed on top of the automatic merge: a conflict
+      # resolution or a file added in the merge, which plain `git log -p`
+      # does not print and gitleaks would therefore never read.
+      REVS: '{{.SECRETS_REVS | default "--all"}}'
+      GITLEAKS_ARGS: git --redact --no-banner --verbose --log-opts="--full-history {{.REVS}} --diff-filter=tuxdb --remerge-diff"
+    cmds:
+      - |
+        if command -v gitleaks >/dev/null 2>&1; then gitleaks {{.GITLEAKS_ARGS}}
+        elif command -v mise >/dev/null 2>&1; then mise exec -- gitleaks {{.GITLEAKS_ARGS}}
+        else echo "gitleaks not found; run mise install (mise.toml pins it)"; exit 1; fi
+
+  # The whole group takes over ten minutes on the development daemon, past
+  # go test's default timeout; the explicit one keeps a slow run from
+  # turning into a spurious panic in whichever test happens to be running.
+  integration:
+    desc: T1 integration and acceptance tests against the rootless Docker daemon
+    env:
+      SMITH_TEST_DOCKER_HOST: '{{.SMITH_TEST_DOCKER_HOST}}'
+    cmds:
+      - "{{.GO}} test -race -count=1 -timeout 30m -tags integration ./... -run 'Integration|Acceptance'"
+
+  # The benchmark runs without -race on purpose: the race detector would be
+  # what the numbers measure. It rewrites docs/observations/benchmarks.md.
+  bench:
+    desc: Benchmark against the rootless Docker daemon, rewrites docs/observations/benchmarks.md
+    env:
+      SMITH_TEST_DOCKER_HOST: '{{.SMITH_TEST_DOCKER_HOST}}'
+      SMITH_BENCH: '1'
+    cmds:
+      - '{{.GO}} test -count=1 -tags integration ./tests/integration/ -run TestBenchmarkSmith -timeout 30m -v'
+
+  acceptance:
+    desc: Regenerate docs/observations/acceptance.md from the recorded results
+    cmds:
+      - '{{.GO}} run ./cmd/smith report acceptance --results docs/observations/acceptance-results.yaml --out docs/observations/acceptance.md'
+
+  acceptance-gate:
+    desc: Fail unless the recorded acceptance results pass the gate
+    cmds:
+      - '{{.GO}} run ./cmd/smith report acceptance --results docs/observations/acceptance-results.yaml --gate'
+
+  image-helpers:
+    desc: Helper binaries of the runtime image (linux/amd64) into dist/image-bin/
+    silent: true
+    env:
+      CGO_ENABLED: '0'
+      GOOS: linux
+      GOARCH: amd64
+      GOFLAGS: ''
+      GOAMD64: v1
+      GOEXPERIMENT: ''
+      GOTOOLCHAIN: '{{.HELPER_TOOLCHAIN}}'
+    cmds:
+      - mkdir -p {{.IMAGE_BIN}}
+      - for: {var: IMAGE_HELPERS}
+        cmd: |
+          echo "building image helper {{.ITEM}}"
+          {{.GO}} build -trimpath -buildvcs=false -ldflags "-s -w" -o {{.IMAGE_BIN}}/{{.ITEM}} ./cmd/{{.ITEM}}
+
+  # Prints the components.smith-helpers lock entry for the helpers in
+  # IMAGE_BIN; the release pastes it over the PIN_REQUIRED entry in
+  # images/versions.lock.yaml and reviews the diff. Nothing rewrites the
+  # lock in place.
+  helper-pins:
+    desc: Print the components.smith-helpers lock entry for the helpers in IMAGE_BIN
+    deps: [build, image-helpers]
+    silent: true
+    cmds:
+      - '{{.BIN}}/smith-imagebuild --print-helper-pins --helpers-dir {{.IMAGE_BIN}}'
+
+  # Guest image of the VM backend (ADR-0037 D2): a build boot of the pinned
+  # Ubuntu cloud image under QEMU/KVM as the operator; needs qemu-system-x86,
+  # qemu-img, passt and an ISO writer (cdrtools or genisoimage). Minutes and
+  # network; the result goes to dist/images/vm/<tag> and is imported with
+  # `smith image import --vm DIR`.
+  image-vm:
+    desc: Build the VM guest image (rootfs.qcow2 + manifest) into dist/images/vm/
+    deps: [build]
+    cmds:
+      - '{{.BIN}}/smith-imagebuild vm {{.CLI_ARGS}}'
+
+  # Shell completions of the smith client, generated by the package build of
+  # smith and shipped by the smith package (ADR-0017 D9), named as the
+  # shells' vendor directories expect them.
+  completions:
+    desc: bash, zsh and fish completions of smith into dist/completions/
+    deps: [package-build]
+    cmds:
+      - mkdir -p {{.DIST}}/completions
+      - '{{.DIST}}/package/smith completion bash > {{.DIST}}/completions/smith.bash'
+      - '{{.DIST}}/package/smith completion zsh > {{.DIST}}/completions/_smith'
+      - '{{.DIST}}/package/smith completion fish > {{.DIST}}/completions/smith.fish'
+
+  # THIRD_PARTY_LICENSES: the license and notice files of every Go module
+  # linked into the commands, read from the module cache, shipped by both
+  # packages. See internal/packaging/licenses.go for why this is not
+  # go-licenses' output.
+  licenses:
+    desc: dist/THIRD_PARTY_LICENSES from the module cache
+    cmds:
+      - '{{.GO}} run ./internal/packaging/nfpmgen licenses -out {{.DIST}}/THIRD_PARTY_LICENSES'
+
+  # SPDX summary of the same modules by go-licenses (pinned in mise.toml),
+  # for review only. GOPROXY=off proves it reads the module cache alone; the
+  # lower threshold is what its classifier needs for modernc.org/mathutil's
+  # BSD text.
+  licenses-report:
+    desc: SPDX summary of the linked modules by go-licenses, for review only
+    env:
+      GOPROXY: 'off'
+    cmds:
+      - mise exec -- go-licenses report ./cmd/... --confidence_threshold 0.8
+
+  # Regenerates packaging/nfpm/*.yaml and the Debian copyright files from
+  # internal/packaging. TestCommittedRecipesMatchRender fails until this has
+  # run after a change there.
+  nfpm-recipes:
+    desc: Regenerate packaging/nfpm/ from internal/packaging
+    cmds:
+      - '{{.GO}} run ./internal/packaging/nfpmgen render'
+
+  # Every native package into PACKAGES: smith as deb, Arch package and rpm;
+  # smith-host as deb, Arch package and three rpm variants (fedora, suse,
+  # el); plus SHA256SUMS. The version comes from VERSION (git describe): an
+  # exact tag is a release, a later commit a development version that sorts
+  # after it, a dirty tree at the tag is refused
+  # (internal/packaging/version.go).
+  packages:
+    desc: Every native package and SHA256SUMS into dist/packages/
+    deps: [package-build, units, image-helpers, completions, licenses]
+    vars:
+      # The nfpm command: NFPM=... when given, else nfpm on PATH, else the
+      # one mise.toml pins. A task variable outranks an argument, hence the
+      # second name.
+      NFPM_CMD:
+        sh: '{{if .NFPM}}echo "{{.NFPM}}"{{else}}command -v nfpm 2>/dev/null || (command -v mise >/dev/null 2>&1 && mise which nfpm 2>/dev/null) || true{{end}}'
+    preconditions:
+      - sh: test -n "{{.NFPM_CMD}}"
+        msg: nfpm not found; run mise install (mise.toml pins it)
+    cmds:
+      - '{{.GO}} run ./internal/packaging/nfpmgen package -nfpm "{{.NFPM_CMD}}" -describe "{{.VERSION}}" -epoch {{.SOURCE_DATE_EPOCH}} -out {{.PACKAGES}}{{if .RELEASE}} -release{{end}}'
+
+  # The release tarball (ADR-0042): bin/ of `task build`, the image helpers
+  # of `task image-helpers` as bin/linux-amd64/, the shipped part of images/
+  # and the licenses, as dist/release/smith-VERSION-linux-amd64.tar.gz with
+  # SHA256SUMS and RELEASE_NOTES.md (the version's section of CHANGELOG.md).
+  # The archive is reproducible: two runs on one commit give the same file.
+  # RELEASE=1 is what the release workflow runs: it refuses anything but a
+  # clean exact tag vX.Y.Z or vX.Y.Z-rc.N, a lock with an unresolved pin, a
+  # helper that differs from its pin, and a changelog without the version's
+  # section. Without it the tarball is a development build of any commit.
+  # PINS=1 applies the two gates about the lock on any commit; the pull
+  # request that records the pins of a release is checked with it.
+  release:
+    desc: Release tarball, SHA256SUMS and release notes into dist/release/ (RELEASE=1 applies the release gates, PINS=1 the lock gates)
+    deps: [build, image-helpers, licenses]
+    cmds:
+      - rm -rf {{.RELEASE_DIR}}
+      - '{{.GO}} run ./internal/packaging/nfpmgen tarball -describe "{{.VERSION}}" -epoch {{.SOURCE_DATE_EPOCH}} -out {{.RELEASE_DIR}}{{if .RELEASE}} -release{{end}}{{if .PINS}} -pins{{end}}'
+
+  # What a tester does with the tarball of `task release`, without the
+  # install: verify the checksum, extract into an empty directory, and ask
+  # the extracted smith for its version and the extracted smith-imagebuild
+  # for the inputs of the interactive image, with every directory that holds
+  # a `go` taken off PATH. The inputs come from the shipped helpers and the
+  # shipped lock, so this proves that the tarball needs no Go and no source
+  # tree; no Docker daemon is involved. With RELEASE=1 the version must be
+  # the tag, and with RELEASE=1 or PINS=1 the report must carry no refusal,
+  # which is the pin policy accepting the shipped helpers without
+  # --allow-unpinned-helpers.
+  release-smoke:
+    desc: Extract the tarball of task release and check that it works without Go (RELEASE=1 also checks version and pins, PINS=1 the pins)
+    silent: true
+    cmds:
+      - |
+        set -eu
+        dir="$(cd {{.RELEASE_DIR}} && pwd)"
+        (cd "$dir" && sha256sum -c SHA256SUMS)
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        tar -xzf "$dir"/smith-*.tar.gz -C "$tmp"
+        tree="$(echo "$tmp"/smith-*)"
+        path=""
+        IFS=:
+        for d in $PATH; do
+          if [ -n "$d" ] && [ ! -x "$d/go" ]; then path="${path:+$path:}$d"; fi
+        done
+        unset IFS
+        cd "$tree"
+        if PATH="$path" command -v go >/dev/null 2>&1; then echo "go is still on PATH"; exit 1; fi
+        version="$(PATH="$path" bin/smith --config /nonexistent version 2>/dev/null | head -n 1 || true)"
+        echo "extracted: $version"
+        inputs="$(PATH="$path" bin/smith-imagebuild --print-inputs interactive)"
+        echo "$inputs"
+        {{if .RELEASE}}
+        case "$version" in
+          "smith {{.VERSION}} "*) ;;
+          *) echo "the extracted smith does not report {{.VERSION}}"; exit 1 ;;
+        esac
+        {{end}}
+        {{if or .RELEASE .PINS}}
+        case "$inputs" in
+          *'"refused"'*) echo "the shipped helpers are refused by the shipped lock"; exit 1 ;;
+        esac
+        {{end}}
+        echo "release-smoke: ok"
+
+  # Git hooks (ADR-0036): lefthook, pinned in mise.toml, installs the
+  # pre-commit and pre-push hooks that lefthook.yml describes into the
+  # clone's .git/hooks. Once per clone; worktrees share the hooks and each
+  # runs the lefthook.yml of its own branch.
+  # smith-desktop, the graphical client (ADR-0041). It is a nested Go module
+  # (desktop/go.mod), so the tasks above do not reach it: `go build ./...`,
+  # `task lint`, `task test` and `task vuln` stay what they were, and the
+  # desktop module has the tasks below (plan P7). They need Node.js (pinned
+  # in mise.toml) and the GTK 4 and WebKitGTK 6.0 development packages of
+  # the distribution; the wails3 command is a `tool` of desktop/go.mod.
+  desktop-deps:
+    desc: Install the frontend dependencies of smith-desktop from the lockfile
+    dir: desktop/frontend
+    sources:
+      - package.json
+      - package-lock.json
+    generates:
+      - node_modules/.package-lock.json
+    cmds:
+      - npm ci --no-audit --no-fund
+
+  # The Go package main embeds frontend/dist. A checkout that has no
+  # frontend build yet gets a placeholder file there, so that the package
+  # loads for the bindings generator, the linter and the tests.
+  desktop-dist-placeholder:
+    internal: true
+    silent: true
+    dir: desktop
+    cmds:
+      - mkdir -p frontend/dist
+      - '[ -n "$(ls -A frontend/dist)" ] || touch frontend/dist/.placeholder'
+
+  desktop-bindings:
+    desc: Generate the TypeScript bindings of smith-desktop from its Go services
+    deps: [desktop-dist-placeholder]
+    dir: desktop
+    sources:
+      - '*.go'
+      - services/*.go
+      - go.mod
+    generates:
+      - frontend/bindings/**/*
+    cmds:
+      - '{{.GO}} tool wails3 generate bindings -clean=true -ts -i'
+
+  desktop-frontend:
+    desc: Build the frontend of smith-desktop into desktop/frontend/dist
+    deps: [desktop-deps, desktop-bindings]
+    dir: desktop/frontend
+    cmds:
+      - npm run build
+
+  desktop-build:
+    desc: Build smith-desktop into bin/
+    deps: [desktop-frontend]
+    dir: desktop
+    cmds:
+      - '{{.GO}} build -tags production -trimpath -ldflags "-s -w {{.LDFLAGS}}" -o ../{{.BIN}}/smith-desktop .'
+
+  desktop-test:
+    desc: Tests of smith-desktop, the Go services with the race detector and the frontend
+    cmds:
+      - task: desktop-test-go
+      - task: desktop-test-frontend
+
+  desktop-test-go:
+    internal: true
+    deps: [desktop-dist-placeholder]
+    dir: desktop
+    cmds:
+      - '{{.GO}} test -race -count=1 ./...'
+
+  desktop-test-frontend:
+    internal: true
+    deps: [desktop-deps, desktop-bindings]
+    dir: desktop/frontend
+    cmds:
+      - npm test
+
+  desktop-lint:
+    desc: Lint smith-desktop, golangci-lint for the Go side, tsc and eslint for the frontend
+    cmds:
+      - task: desktop-lint-go
+      - task: desktop-lint-frontend
+
+  desktop-lint-go:
+    internal: true
+    deps: [desktop-dist-placeholder]
+    dir: desktop
+    cmds:
+      - '{{.GO}} mod tidy -diff'
+      - |
+        if command -v golangci-lint >/dev/null 2>&1; then golangci-lint run ./...
+        else mise exec -- golangci-lint run ./...; fi
+
+  desktop-lint-frontend:
+    internal: true
+    deps: [desktop-deps, desktop-bindings]
+    dir: desktop/frontend
+    cmds:
+      - npm run typecheck
+      - npm run lint
+
+  # The application is a client on macOS and Windows too (ADR-0041 D8). This
+  # keeps it compiling there from a Linux machine: the client core and the
+  # services for both, the Windows application as a binary (Wails needs no
+  # cgo on Windows), and the macOS application as a compile check only (the
+  # build that ships is made with cgo on a Mac; `purego` is the tag Wails
+  # offers for a build without it). Nothing here runs the result.
+  desktop-cross:
+    desc: Compile smith-desktop and its client code for macOS and Windows
+    deps: [desktop-frontend]
+    cmds:
+      - for: [darwin, windows]
+        cmd: 'GOOS={{.ITEM}} GOARCH=arm64 CGO_ENABLED=0 {{.GO}} build ./internal/client/'
+      - 'GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 {{.GO}} build ./internal/client/machines/'
+      - task: desktop-cross-app
+
+  desktop-cross-app:
+    internal: true
+    dir: desktop
+    cmds:
+      - for: [darwin, windows]
+        cmd: 'GOOS={{.ITEM}} GOARCH=arm64 CGO_ENABLED=0 {{.GO}} vet ./services/'
+      - 'GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 {{.GO}} build -tags production,purego -o /dev/null .'
+      - 'GOOS=windows GOARCH=arm64 CGO_ENABLED=0 {{.GO}} build -tags production -o /dev/null .'
+      - 'GOOS=windows GOARCH=amd64 CGO_ENABLED=0 {{.GO}} build -tags production -trimpath -ldflags "-s -w -H windowsgui {{.LDFLAGS}}" -o ../{{.BIN}}/smith-desktop-windows-amd64.exe .'
+
+  desktop-vuln:
+    desc: govulncheck for the desktop module and npm audit for the frontend's runtime dependencies
+    cmds:
+      - task: desktop-vuln-go
+      - task: desktop-vuln-frontend
+
+  desktop-vuln-go:
+    internal: true
+    deps: [desktop-dist-placeholder]
+    dir: desktop
+    cmds:
+      - |
+        if command -v govulncheck >/dev/null 2>&1; then govulncheck ./...
+        else mise exec -- govulncheck ./...; fi
+
+  desktop-vuln-frontend:
+    internal: true
+    dir: desktop/frontend
+    cmds:
+      - npm audit --omit=dev --audit-level=high
+
+  desktop-run:
+    desc: Build and start smith-desktop against the daemon in effect
+    deps: [desktop-build]
+    cmds:
+      - '{{.BIN}}/smith-desktop'
+
+  desktop-demo:
+    desc: Build and start smith-desktop on fixed demo data, without reading a daemon's fleet
+    deps: [desktop-build]
+    env:
+      SMITH_DESKTOP_DEMO: '1'
+    cmds:
+      - '{{.BIN}}/smith-desktop'
+
+  desktop-selftest:
+    desc: Start smith-desktop for its self-test in the real webview and print what the page reports
+    deps: [desktop-build]
+    env:
+      SMITH_DESKTOP_SELFTEST: '1'
+    cmds:
+      - '{{.BIN}}/smith-desktop'
+
+  # The smith-desktop package (ADR-0041, plan slice D5): a third package next
+  # to smith and smith-host, optional and built apart from them, because its
+  # build needs Node.js and the GTK and WebKitGTK development packages.
+  # Unlike the other binaries this one is linked with cgo against the build
+  # host's libraries, so two builds on different hosts are not promised to
+  # be byte-identical (ADR-0017 D6 holds for the static binaries).
+  desktop-package-build:
+    desc: smith-desktop for its package into dist/desktop/
+    deps: [desktop-frontend]
+    dir: desktop
+    cmds:
+      - mkdir -p ../{{.DIST}}/desktop
+      - '{{.GO}} build -tags production -trimpath -buildvcs=false -ldflags "-s -w {{.LDFLAGS}}" -o ../{{.DIST}}/desktop/smith-desktop .'
+
+  desktop-licenses:
+    desc: dist/THIRD_PARTY_LICENSES.desktop, the Go modules and the npm packages of smith-desktop
+    deps: [desktop-deps, desktop-dist-placeholder]
+    cmds:
+      - mkdir -p {{.DIST}}
+      - cd desktop/frontend && node scripts/licenses.mjs > ../../{{.DIST}}/THIRD_PARTY_LICENSES.desktop.npm
+      - '{{.GO}} run ./internal/packaging/nfpmgen licenses -desktop -npm {{.DIST}}/THIRD_PARTY_LICENSES.desktop.npm -out {{.DIST}}/THIRD_PARTY_LICENSES.desktop'
+
+  desktop-packages:
+    desc: smith-desktop as deb, Arch package and Fedora rpm into dist/packages-desktop/
+    vars:
+      NFPM_CMD:
+        sh: '{{if .NFPM}}echo "{{.NFPM}}"{{else}}command -v nfpm 2>/dev/null || (command -v mise >/dev/null 2>&1 && mise which nfpm 2>/dev/null) || true{{end}}'
+    preconditions:
+      - sh: test -n "{{.NFPM_CMD}}"
+        msg: nfpm not found; run mise install (mise.toml pins it)
+    cmds:
+      # One after the other, not as parallel dependencies: the build of the
+      # frontend empties its output directory, which the binary embeds and
+      # the license collection reads (its Go half to list what the binary
+      # links, its npm half for the license banners in the bundle).
+      - task: desktop-package-build
+      - task: desktop-licenses
+      - '{{.GO}} run ./internal/packaging/nfpmgen package -desktop -nfpm "{{.NFPM_CMD}}" -describe "{{.VERSION}}" -epoch {{.SOURCE_DATE_EPOCH}} -out {{.PACKAGES}}-desktop{{if .RELEASE}} -release{{end}}'
+
+  hooks:
+    desc: Install the git hooks of lefthook.yml (pre-commit, pre-push)
+    cmds:
+      - lefthook install
+
+  clean:
+    desc: Remove bin/ and dist/
+    cmds:
+      - rm -rf {{.BIN}} {{.DIST}}

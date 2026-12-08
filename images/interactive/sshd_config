@@ -1,0 +1,37 @@
+# Session sshd configuration (handover 16.2 with the ADR-0001 relay change).
+# The daemon listens only on the container loopback; the host-side relay is
+# the only way in. Authorized keys and the host key are read-only mounts
+# managed by smithd; nothing under the writable home is trusted for login.
+Port 2222
+ListenAddress 127.0.0.1
+HostKey /run/smith-identity/ssh_host_ed25519_key
+PidFile /run/sshd.pid
+AuthorizedKeysFile /run/smith-access/authorized_keys
+StrictModes yes
+AllowUsers dev
+PermitRootLogin no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+UsePAM no
+AllowAgentForwarding no
+X11Forwarding no
+PermitTunnel no
+PermitUserEnvironment no
+PermitUserRC no
+AllowTcpForwarding local
+PermitOpen 127.0.0.1:* localhost:* [::1]:*
+AllowStreamLocalForwarding no
+GatewayPorts no
+AcceptEnv LANG LC_*
+# smith-session-init writes one drop-in here before sshd starts, carrying the
+# PATH below plus the session's proxy environment (ADR-0009). sshd applies
+# only the first SetEnv directive it reads, so the include has to come before
+# the fallback and the drop-in has to repeat PATH; the fallback applies when
+# the session has no proxy environment.
+Include /run/smith-sshd/*.conf
+SetEnv PATH=/home/dev/.local/share/mise/shims:/home/dev/.local/bin:/usr/local/bin:/usr/bin:/bin
+Subsystem sftp internal-sftp
+LogLevel VERBOSE

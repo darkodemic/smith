@@ -1,0 +1,103 @@
+# gitleaks configuration of this repository (ADR-0039). `task secrets` scans
+# the git history with gitleaks' built-in rules; gitleaks reads this file
+# from the repository root by itself. The allowlists below cover the findings
+# of the first scan (21 November 2026, 9 findings, none a credential): public
+# key fingerprints and digests that sit next to a word such as "key" or
+# "credential", and made-up values in tests of the redaction code.
+#
+# Every entry names its rules, its file and the exact text it lets through
+# (condition "AND": path and regex must both match). A new finding is a
+# credential until someone has looked at it; only then does it get an entry
+# here, with a comment that says why it is not one.
+title = "smith gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# The fingerprint of the OpenPGP key Ubuntu signs its cloud image checksums
+# with, recorded in the lock so the VM guest image build can verify the
+# download (ADR-0037 D2). A key fingerprint is public by definition.
+[[allowlists]]
+description = "OpenPGP fingerprint of the Ubuntu cloud image signing key in the lock"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)images/versions\.lock\.yaml$''']
+regexTarget = "match"
+regexes = ['''signing_key_fingerprint: [0-9A-F]{40}$''']
+
+# The fingerprint of the published Claude Code release signing key; the
+# image refresh compares the embedded public key against it.
+[[allowlists]]
+description = "OpenPGP fingerprint of the Claude Code release signing key"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)internal/imagerefresh/claude\.go$''']
+regexTarget = "match"
+regexes = ['''claudeKeyFingerprint = "[0-9A-F]{40}"$''']
+
+# The SHA-256 digest of the helper binary named smith-git-credential: the
+# word "credential" is in the binary's name, the value is the checksum of a
+# file built from this repository. The lock holds the same entry once a
+# release pins its helpers (`task helper-pins`).
+[[allowlists]]
+description = "SHA-256 pin of the smith-git-credential helper binary"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''(?:^|/)docs/observations/imagebuild-progress\.md$''',
+    '''(?:^|/)images/versions\.lock\.yaml$''',
+]
+regexTarget = "match"
+regexes = ['''smith-git-credential: [0-9a-f]{64}$''']
+
+# Inputs of the redaction tests: the table needs values in the shape of real
+# tokens to prove they are replaced. All four are made up (alphabet and
+# digit runs; the JWT carries the subject 1234567890 and a sample signature).
+[[allowlists]]
+description = "made-up token shapes in the test table of internal/redact"
+targetRules = ["generic-api-key", "gitlab-pat", "jwt", "aws-access-token"]
+condition = "AND"
+paths = ['''(?:^|/)internal/redact/redact_test\.go$''']
+regexes = [
+    '''^vk-0123456789abcdef$''',
+    '''^glpat-abcdefghijklmnopqrst$''',
+    '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c$''',
+    '''^AKIAABCDEFGHIJKLMNOP$''',
+]
+
+# The made-up key in the error text that
+# TestErrorTextIsRedactedBeforeItReachesTheClient expects to be redacted.
+[[allowlists]]
+description = "made-up API key in the error redaction test of internal/control"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)internal/control/control_test\.go$''']
+regexes = ['''^sk-live-1234567890abcdefghij$''']
+
+# A made-up ssh-ed25519 public key blob for the known_hosts lines of the
+# tests (its 32 key bytes are readable text). A public key, and not a real one.
+[[allowlists]]
+description = "made-up SSH public key in the tests of internal/remote"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)internal/remote/remote_test\.go$''']
+regexes = ['''^AAAAC3NzaC1lZDI1NTE5AAAAIGVsZW1lbnRhcnlteWRlYXJ3YXRzb25oZWxsb3dvcmxkMTIz$''']
+
+# Inputs of the tests of the desktop application's services (ADR-0041 D6).
+# One test proves that a field which is an identifier is not searched for
+# secret shapes ("token=abcdef123456" as a project label, and the same text
+# in a refusal, where it must be redacted). The other proves that a key
+# handed to the Auth profiles screen never comes back to the window: first
+# with a key in the shape of one, then, after a review, with a made-up key
+# that has no shape at all, so that only never returning it keeps it out.
+# All three were typed for the tests and are no credential of anything.
+[[allowlists]]
+description = "made-up token and keys in the tests of desktop/services"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)desktop/services/(?:services|window|config)_test\.go$''']
+regexes = [
+    '''^abcdef123456$''',
+    '''^sk-live-0123456789abcdefghijklmnop$''',
+    '''^Zq7mW2xLp9RtY4vBn6KcHs3DgF8jA5eU$''',
+]

@@ -1,0 +1,150 @@
+#cloud-config
+# Build-time cloud-config of the smith-runtime VM guest (ADR-0037 D2).
+# smith-imagebuild renders this template from images/versions.lock.yaml, boots
+# the official Ubuntu cloud image once with it (a "build boot", as Packer
+# does), and keeps the disk the guest leaves behind when it powers itself
+# off. The guest that sandboxes run later is that disk with cloud-init
+# disabled; nothing here runs at sandbox start.
+#
+# Everything the recipe needs beyond apt arrives on a second ISO labelled
+# smithctx: the Smith helper binaries under bin/, the home seed, the sshd
+# configuration, Claude Code's managed settings and the systemd unit.
+hostname: smith-vm-build
+
+# The image contract: exactly one UID 1000 named dev with GID 1000, no sudo,
+# no password. bootcmd runs before the users module, so the dev group takes
+# GID 1000 before any package creates a group (spike 11, run 1).
+bootcmd:
+  - [sh, -c, "getent group dev >/dev/null || groupadd -g 1000 dev"]
+groups: [docker]
+users:
+  - name: dev
+    uid: 1000
+    primary_group: dev
+    groups: [docker]
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: false
+
+apt:
+{{- if .Args.APT_SNAPSHOT }}
+  # The same Ubuntu archive snapshot as the container image (T-0023), so the
+  # packages of both images move together.
+  primary:
+    - arches: [default]
+      uri: https://snapshot.ubuntu.com/ubuntu/{{ .Args.APT_SNAPSHOT }}
+  security:
+    - arches: [default]
+      uri: https://snapshot.ubuntu.com/ubuntu/{{ .Args.APT_SNAPSHOT }}
+{{- end }}
+  sources:
+    # Docker Engine, BuildKit and Compose from Docker's official repository,
+    # signed-by the key the lock pins (components.docker-ce).
+    docker:
+      source: "deb [arch=amd64 signed-by=$KEY_FILE] {{ .Args.DOCKER_REPO }}"
+      key: |
+{{ indent 8 .DockerKey }}
+
+package_update: true
+packages:
+  - bash
+  - zsh
+  - coreutils
+  - util-linux
+  - locales
+  - ca-certificates
+  - tzdata
+  - git
+  - git-lfs
+  - rsync
+  - tar
+  - unzip
+  - zip
+  - xz-utils
+  - jq
+  - less
+  - findutils
+  - procps
+  - lsof
+  - iproute2
+  - dnsutils
+  - netcat-openbsd
+  - ripgrep
+  - fd-find
+  - curl
+  - wget
+  - openssh-client
+  - openssh-server
+  - build-essential
+  - pkg-config
+  - cmake
+  - ninja-build
+  - [docker-ce, "{{ .Args.DOCKER_VERSION }}"]
+  - [docker-ce-cli, "{{ .Args.DOCKER_VERSION }}"]
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# What every sandbox mounts at start (ADR-0037 D3): the host shares by their
+# virtiofs tags and the Docker disk by its label. nofail keeps the build boot
+# and a guest started without a share bootable.
+write_files:
+  # The guest has no DNS resolver on purpose (ADR-0037 D4: egress goes through
+  # the session proxy, the host drops direct DNS). Ubuntu's drop-in runs
+  # wait-online with --dns, which would hold network-online.target, and with
+  # it dockerd and the _netdev shares, for the full timeout at every boot.
+  - path: /etc/systemd/system/systemd-networkd-wait-online.service.d/90-smith.conf
+    permissions: "0644"
+    content: |
+      # Written by the Smith guest image recipe (ADR-0037 D4): online means a
+      # routable link; a Smith guest never has a DNS server.
+      [Service]
+      ExecStart=
+      ExecStart=/lib/systemd/systemd-networkd-wait-online --any -o routable
+  - path: /etc/fstab
+    append: true
+    content: |
+      workspace /workspace virtiofs defaults,nofail,_netdev 0 0
+      home /home/dev virtiofs defaults,nofail,_netdev 0 0
+      tools /opt/smith-tools virtiofs defaults,ro,nofail,_netdev 0 0
+      seed /run/smith-seed virtiofs defaults,ro,nofail,_netdev 0 0
+      LABEL=smith-docker /var/lib/docker ext4 defaults,noatime,nofail 0 2
+
+runcmd:
+  # Account contract as in the container image: shadow field '*', never the
+  # '!' cloud-init's lock_passwd writes, which sshd with UsePAM no treats as a
+  # locked account and refuses to log in.
+  - [sh, -ec, "/usr/sbin/usermod -p '*' dev && test \"$(getent shadow dev | cut -d: -f2)\" = '*'"]
+  - [sh, -ec, "mkdir -p /mnt/smith && mount -o ro LABEL=smithctx /mnt/smith"]
+  # Smith files from the context ISO: root-owned paths, as in the container image.
+  - [sh, -ec, "install -d -m 0755 /usr/local/libexec /opt/smith/seed /opt/smith-tools /etc/smith /etc/claude-code /workspace /run/smith-seed && install -m 0755 /mnt/smith/bin/smith-* /usr/local/libexec/ && cp -a /mnt/smith/seed/. /opt/smith/seed/ && install -m 0644 /mnt/smith/sshd_config /etc/smith/sshd_config && install -m 0644 /mnt/smith/managed-settings.json /etc/claude-code/managed-settings.json && install -m 0644 /mnt/smith/smith-session.service /etc/systemd/system/smith-session.service && chown -R root:root /usr/local/libexec /opt/smith /etc/smith && chown 1000:1000 /workspace"]
+  # mise and gh from their pinned releases, checked against the lock's SHA-256.
+  - [sh, -ec, "cd /tmp && curl -fsSL --retry 3 -o mise.tar.gz '{{ .Args.MISE_URL }}' && echo '{{ .Args.MISE_SHA256 }}  mise.tar.gz' | sha256sum -c - && mkdir mise-extract && tar -xzf mise.tar.gz -C mise-extract && install -m 0755 mise-extract/mise/bin/mise /usr/local/bin/mise && rm -rf mise-extract mise.tar.gz"]
+  - [sh, -ec, "cd /tmp && curl -fsSL --retry 3 -o gh.tar.gz '{{ .Args.GH_URL }}' && echo '{{ .Args.GH_SHA256 }}  gh.tar.gz' | sha256sum -c - && mkdir gh-extract && tar -xzf gh.tar.gz -C gh-extract && install -m 0755 gh-extract/*/bin/gh /usr/local/bin/gh && rm -rf gh-extract gh.tar.gz"]
+  # The fast-moving tools live in the host's tools generation, shared
+  # read-only at /opt/smith-tools (ADR-0037 D7); the image carries the links.
+  # `hc` is herdr-core under its short name, as in the container image.
+  - [sh, -ec, "for t in claude codex codex-code-mode-host herdr herdr-core; do ln -sfn /opt/smith-tools/$t /usr/local/bin/$t; done; ln -sfn herdr-core /usr/local/bin/hc"]
+  # git asks smith-git-credential for every https credential (ADR-0015).
+  - [sh, -ec, "git config --system credential.helper /usr/local/libexec/smith-git-credential && test \"$(git config --system credential.helper)\" = /usr/local/libexec/smith-git-credential"]
+  - [sh, -ec, "chsh -s /bin/zsh dev && (locale-gen C.UTF-8 en_US.UTF-8 || true) && ln -sf /usr/bin/fdfind /usr/local/bin/fd"]
+  # The distribution's sshd must not listen in a sandbox: the session sshd
+  # runs under smith-session-init with /etc/smith/sshd_config (slice 3).
+  # dockerd and containerd start only once smith-session-init has mounted the
+  # Docker disk and bound containerd's root onto it (plan P4): Docker keeps
+  # image content and snapshots in containerd's root, and a containerd started
+  # at boot would keep them on the run's root overlay. The session service is
+  # what a sandbox boots into.
+  - [sh, -ec, "systemctl disable --now ssh.service ssh.socket 2>/dev/null || true; systemctl disable docker.service docker.socket containerd.service 2>/dev/null || true; systemctl enable smith-session.service"]
+  # The session sshd configuration must parse with the installed sshd.
+  - [sh, -ec, "ssh-keygen -q -t ed25519 -N '' -f /tmp/smith-build-hostkey && /usr/sbin/sshd -t -f /etc/smith/sshd_config -h /tmp/smith-build-hostkey && rm -f /tmp/smith-build-hostkey /tmp/smith-build-hostkey.pub"]
+  - [sh, -ec, "/usr/local/bin/mise --version && /usr/local/bin/gh --version && docker --version && docker compose version && docker buildx version"]
+  # No host keys and no cloud-init in the image: every sandbox gets its own
+  # identity from its seed share, and nothing re-runs this configuration.
+  - [sh, -ec, "rm -f /etc/ssh/ssh_host_* && umount /mnt/smith && rmdir /mnt/smith && cloud-init clean --logs && touch /etc/cloud/cloud-init.disabled"]
+  - [sh, -ec, "echo SMITH-BUILD-OK > /dev/ttyS0"]
+
+power_state:
+  mode: poweroff
+  timeout: 120
+  condition: true

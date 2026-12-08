@@ -1,0 +1,12 @@
+/bin/
+/dist/
+/.worktrees/
+*.test
+*.out
+coverage.*
+/tmp/
+# Root-level build artifacts (go build without -o).
+/smith
+/smith-*
+# Checksums go-task keeps for tasks with `sources` (the desktop tasks).
+/.task/

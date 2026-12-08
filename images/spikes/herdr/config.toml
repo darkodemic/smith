@@ -1,0 +1,4 @@
+# Managed Herdr config for the spike: Smith owns cold resume, so Herdr's own
+# native agent restore stays off (handover 12.2).
+[session]
+resume_agents_on_restore = false

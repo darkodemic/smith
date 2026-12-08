@@ -1,0 +1,25 @@
+# Pinned developer tools for this repository; `mise install` fetches them.
+[tools]
+go = "1.27.4"
+# go-task runs the build, test and release entry points in Taskfile.yml (ADR-0023).
+task = "3.54.0"
+golangci-lint = "2.14.0"
+# govulncheck scans the module against the Go vulnerability database;
+# `task vuln` is part of the checkpoint rhythm next to lint and tests.
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.8.0"
+# gitleaks scans the git history for committed credentials; `task secrets`
+# runs it, in CI on every push and pull request (ADR-0039).
+gitleaks = "8.30.1"
+# nfpm builds the .deb, .rpm and .pkg.tar.zst packages from one recipe (ADR-0017 D3).
+nfpm = "2.47.0"
+# go-licenses collects the licenses of the Go modules linked into the binaries;
+# `task licenses` writes dist/THIRD_PARTY_LICENSES for the packages (ADR-0017 D9).
+"go:github.com/google/go-licenses" = "1.6.0"
+lefthook = "2.2.2"
+# Node.js builds and tests the frontend of smith-desktop (desktop/frontend,
+# ADR-0041 D7); the 26 line is the active LTS. The npm packages themselves
+# are pinned by desktop/frontend/package-lock.json and installed with
+# `npm ci`. The wails3 command is not listed here: it is a `tool` of
+# desktop/go.mod, so it always has the version of the Wails library the
+# application links (`go tool wails3`).
+node = "26.14.0"

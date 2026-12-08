@@ -1,0 +1,23 @@
+# Session service of the VM guest (ADR-0037 plan P4): smith-session-init reads
+# the seed share, writes the sshd identity and configuration, starts sshd on
+# the guest loopback, the vsock bridge, Herdr and the agent, and stops them in
+# order on shutdown. Installed by the image build, enabled by the vm mode of
+# smith-session-init when it lands (plan slice 3); until then the unit is
+# present but not enabled.
+# docker.service is neither wanted nor ordered here on purpose: smith-session-init
+# starts it itself, after it mounted the Docker disk and wrote the proxy drop-in;
+# a dockerd systemd started first ran without the proxy (T2, 13 November 2026).
+[Unit]
+Description=Smith sandbox session (sshd, vsock bridge, Herdr, agent)
+After=network.target local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/smith-session-init vm
+Restart=on-failure
+RestartSec=2
+KillMode=mixed
+TimeoutStopSec=45
+
+[Install]
+WantedBy=multi-user.target

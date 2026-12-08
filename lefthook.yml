@@ -1,0 +1,102 @@
+# yaml-language-server: $schema=https://lefthook.dev/schema.json
+#
+# Git hooks of this repository, run by lefthook (pinned in mise.toml,
+# ADR-0036). `task hooks` installs them once per clone; after that every
+# commit and push runs the checks below from the lefthook.yml of the
+# worktree it happens in. The checks are the ones CI runs
+# (.github/workflows/ci.yml), split by cost: the commit gets what finishes
+# in seconds, the push what takes minutes. The hook reads this file on
+# every run, so a change here needs no reinstall.
+#
+# Skipping: `LEFTHOOK=0 git commit` or `git commit --no-verify` skips the
+# hook; CI is then the only gate. `lefthook run --all-files pre-commit` and
+# `lefthook run --force pre-push` run a hook by hand (a manual pre-push run
+# has no refs on stdin, so without --force lefthook skips every job; a real
+# push always runs them, a branch deletion included).
+
+min_version: 2.2.2
+
+# Git exports GIT_DIR, GIT_INDEX_FILE, GIT_PREFIX and from a worktree also
+# GIT_COMMON_DIR to its hooks, as absolute paths of this repository. A git
+# child that inherits them works on this repository whatever its working
+# directory is, so a test suite run from a hook would write its scratch
+# commits, branches and config into the developer's clone (T-0032, 5 November
+# 2026). Every job that may start git, directly or through go, golangci-lint
+# or govulncheck, therefore runs under `env -u` for those variables; the Go
+# code and the test helpers scrub them too (internal/gitenv).
+
+# Fail loudly when the lefthook binary is not found instead of letting the
+# commit through unchecked. The installed hook looks on PATH, then at the
+# binary `task hooks` installed from, then through `mise exec`.
+assert_lefthook_installed: true
+
+pre-commit:
+  parallel: true
+  jobs:
+    # CLAUDE.md and AGENTS.md must hold the same content (project rule 1).
+    # Runs only when one of them is staged.
+    - name: mirror
+      glob:
+        - "CLAUDE.md"
+        - "AGENTS.md"
+      run: diff CLAUDE.md AGENTS.md
+      fail_text: CLAUDE.md and AGENTS.md differ; they must stay mirrored (CLAUDE.md, rule 1)
+
+    # go.mod and go.sum must be what `go mod tidy` would write; -diff prints
+    # the difference and exits non-zero without touching the files.
+    - name: mod-tidy
+      glob:
+        - "*.go"
+        - "go.mod"
+        - "go.sum"
+      run: go mod tidy -diff
+      fail_text: go.mod or go.sum is not tidy; run `go mod tidy` and stage the result
+
+    # The whole module compiles. The test files, integration ones included,
+    # are type-checked by lint (govet with the integration tag, .golangci.yml).
+    - name: build
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_COMMON_DIR go build ./...
+
+    # golangci-lint over the module (gofmt and goimports included as
+    # formatters). It reads the working tree, not the index: a partially
+    # staged file is linted as it is on disk.
+    - name: lint
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_COMMON_DIR task lint
+
+    # smith-desktop is a nested module with a frontend (ADR-0041): the jobs
+    # above do not reach it. Its lint (go mod tidy, golangci-lint, tsc,
+    # eslint) runs only when a file under desktop/ is staged, so a commit
+    # elsewhere needs neither Node.js nor the GTK development packages. A
+    # pattern with `**/` does not match a file directly in the directory,
+    # so the directory is named twice.
+    - name: desktop-lint
+      glob:
+        - "desktop/*"
+        - "desktop/**/*"
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_COMMON_DIR task desktop-lint
+
+pre-push:
+  parallel: true
+  jobs:
+    # Unit tests with the race detector, about two minutes on the
+    # development host (measured 2026-10-29).
+    - name: test
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_COMMON_DIR task test
+
+    # govulncheck needs the network for the vulnerability database; a push
+    # has it. A finding here blocks CI too.
+    - name: vuln
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_COMMON_DIR task vuln
+
+    # The tests of smith-desktop, when the push carries a change of it or
+    # of the client core it is built on; lefthook matches the globs against
+    # the files of the pushed commits. A pattern with `**/` does not match a
+    # file directly in the directory, so each directory is named twice.
+    - name: desktop-test
+      glob:
+        - "desktop/*"
+        - "desktop/**/*"
+        - "internal/client/*"
+        - "internal/client/**/*"
+        - "internal/daemontest/*"
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_COMMON_DIR task desktop-test

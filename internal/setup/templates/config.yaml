@@ -1,0 +1,394 @@
+{{- if .Reference -}}
+# /etc/smith/config.reference.yaml — reference only, smithd never reads it.
+#
+# Every key of /etc/smith/config.yaml with the defaults of the installed
+# smith version. `smith install` rewrites this file on every run; your own
+# configuration stays in config.yaml, which it never touches once written.
+# `diff config.reference.yaml config.yaml` shows your changes and the keys
+# this version added.
+{{- else -}}
+# /etc/smith/config.yaml — Smith operator configuration.
+#
+# Written once by `smith install` on a fresh host; later installs never touch
+# it. smithd reads it at start, so restart smithd after an edit:
+#   systemctl restart smithd
+#
+# Every value below is written out, including the ones that equal the built-in
+# default: a newer smith that changes a default does not change this host
+# behind your back. `smith doctor` lists the keys whose value here differs
+# from the current default, so you see both your own changes and defaults that
+# moved since this file was written.
+#
+# /etc/smith/config.reference.yaml holds every key with the defaults of
+# the installed smith version; every install rewrites it. smithd never reads
+# it.
+{{- end }}
+#
+# How to read this file:
+#   - `key: value`  is in effect.
+#   - `#key: value` (no space after `#`) is an example or an option that is
+#     off; remove the `#` to use it.
+#   - `# text`      (with a space) is an explanation.
+#
+# Unknown keys are an error, and so is any value that would weaken isolation.
+# A key a newer smith added makes an older smithd refuse to start, so install
+# the new version (`sudo smith install --apply`) before you add the key here.
+#
+# Check the file without restarting anything: `smith doctor`.
+
+# Version of this file's format. Only 1 exists.
+schema_version: {{ .SchemaVersion }}
+
+# ---------------------------------------------------------------------------
+# runtime — the trusted host side: the account smithd runs as, its control
+# socket and the rootless Docker it drives.
+# ---------------------------------------------------------------------------
+runtime:
+  # Container backend. Only `docker-rootless` exists; the VM backend is
+  # switched on under `backends` below (ADR-0037).
+  backend: {{ y .Runtime.Backend }}
+
+  # Unix account smithd and rootless dockerd run as. `smith install` creates
+  # it under this name; renaming it later means uninstall and install again.
+  account: {{ y .Runtime.Account }}
+
+  # Control socket the `smith` CLI talks to (unix:///absolute/path).
+  control_endpoint: {{ y .Runtime.ControlEndpoint }}
+
+  # Rootless Docker socket. Empty means the upstream rootless layout,
+  # unix:///run/user/<uid of runtime.account>/docker.sock. Set it only when the
+  # runtime account's dockerd listens somewhere else. The daemon's UID is
+  # always taken from the account, so a socket owned by anyone else is refused.
+  docker_endpoint: {{ y .Runtime.DockerEndpoint }}
+
+  # State directory: the SQLite registry, secrets, identities and the access
+  # manifest. Created by `smith install` with the account as owner.
+  state_dir: {{ y .Runtime.StateDir }}
+
+  # Must be true: a rootful Docker backend is not supported.
+  require_rootless: {{ .Runtime.RequireRootless }}
+
+  # true: `smith doctor` compares resources.aggregate below with the limits
+  # systemd actually applies to the runtime account's slice, and reports a
+  # mismatch. false: doctor skips that comparison.
+  require_verified_limits: {{ .Runtime.RequireVerifiedLimits }}
+
+  # Image lock: pinned versions of everything in the runtime image. A relative
+  # path is resolved against this file's directory. `smith install` installs
+  # the lock next to this file and points here.
+  image_lock: {{ y .Runtime.ImageLock }}
+
+# ---------------------------------------------------------------------------
+# backends — backends beyond the container one (ADR-0037). The container
+# backend under `runtime` is always present.
+# ---------------------------------------------------------------------------
+backends:
+  qemu:
+    # true switches on the vm-isolated profile: sandboxes that are virtual
+    # machines with their own kernel and dockerd, run by QEMU/KVM under the
+    # runtime account. Needs the packages and the kvm group membership that
+    # `smith install` applies when this is true.
+    enabled: {{ .Backends.QEMU.Enabled }}
+
+    # Host binaries the backend starts. virtiofsd is not on PATH on most
+    # distributions (/usr/lib/virtiofsd on Arch, /usr/libexec/virtiofsd on
+    # Fedora).
+    binary: {{ y .Backends.QEMU.Binary }}
+    virtiofsd: {{ y .Backends.QEMU.Virtiofsd }}
+    passt: {{ y .Backends.QEMU.Passt }}
+
+    # vCPUs every VM sandbox gets.
+    default_cpus: {{ .Backends.QEMU.DefaultCPUs }}
+
+    # RAM a VM sandbox gets unless created with --memory-max. It is the
+    # guest's memory, not a ceiling as for a container, and a guest gives
+    # nothing back while it runs; resources.sandbox_defaults.memory_max
+    # stays the most a sandbox may ask for.
+    default_memory: {{ .Backends.QEMU.DefaultMemory }}
+
+    # Ceiling of the thin disk that holds the guest's /var/lib/docker.
+    docker_disk_max: {{ .Backends.QEMU.DockerDiskMax }}
+
+    # Added to the guest memory for the VMM and virtiofsd in the unit's
+    # MemoryMax; measured at 2.9 GiB total for a 4 GiB guest (spike 11).
+    memory_margin: {{ .Backends.QEMU.MemoryMargin }}
+
+# ---------------------------------------------------------------------------
+# sandbox_defaults — what a new sandbox gets when `smith create` / `smith up`
+# do not say otherwise. A sandbox may only tighten these, never exceed them.
+# ---------------------------------------------------------------------------
+sandbox_defaults:
+  # Isolation profile:
+  #   container-interactive  container with SSH access and a Herdr terminal
+  #   container-headless     container without SSH access (agent runs alone)
+  #   vm-isolated            virtual machine with its own kernel and Docker
+  #                          (alias: vm); needs backends.qemu.enabled, never
+  #                          falls back to a container (ADR-0037)
+  profile: {{ y .SandboxDefaults.Profile }}
+
+  # Runtime image every sandbox starts from. Commented out on purpose: the
+  # default is the image the installed lock builds, so a smith upgrade that
+  # moves the lock to a new image moves sandboxes with it. Set it only to pin
+  # sandboxes to one image; `smith install --only image` then warns that it
+  # builds a different one. A vm-isolated sandbox starts from the guest
+  # image of the same name and tag with the -vm suffix (smith-runtime-vm:...),
+  # which the image phase builds next to this one; `smith create --image`
+  # names another guest image.
+{{- if .ImagePinned }}
+  image: {{ y .SandboxDefaults.Image }}
+{{- else }}
+  #image: {{ y .SandboxDefaults.Image }}
+{{- end }}
+
+  # Paths and the account inside the sandbox. They must match the runtime
+  # image, which creates this user and these directories.
+  workspace: {{ y .SandboxDefaults.Workspace }}
+  home: {{ y .SandboxDefaults.Home }}
+  user: {{ y .SandboxDefaults.User }}
+
+  # Network of a new sandbox:
+  #   restricted-egress  outbound traffic only through the smith-egress proxy
+  #   no-egress          no outbound network at all
+  network: {{ y .SandboxDefaults.Network }}
+
+  # Egress mode of a new restricted-egress sandbox (`smith create --egress`):
+  #   allowlist  only hosts on egress.allowlist
+  #   public     any public host on egress.public_ports; needs egress.mode: public
+  egress: {{ y .SandboxDefaults.Egress }}
+
+  # Model each agent adapter starts with when a sandbox names none
+  # (`smith create --model`): adapter name to model identifier, passed to the
+  # agent verbatim (letters, digits, `-`, `.`, `_`, at most 64 characters).
+  # Smith does not check which models your plan or gateway offers. An adapter
+  # that is not listed uses the agent's own default. Adapters: claude, codex.
+  # Claude has no entry by default: its model names depend on the route (a
+  # subscription login or a gateway with its own names).
+{{- if .SandboxDefaults.AgentModel }}
+  agent_model:
+{{- range $adapter, $model := .SandboxDefaults.AgentModel }}
+    {{ $adapter }}: {{ y $model }}
+{{- end }}
+{{- if not (index .SandboxDefaults.AgentModel "claude") }}
+    #claude: claude-opus-5-5
+{{- end }}
+{{- else }}
+  agent_model: {}
+  #agent_model:
+    #claude: claude-opus-5-5
+    #codex: gpt-6.1-sol
+{{- end }}
+
+  # Fixed policy, only the shown value is accepted:
+  #   workspace_mode       each sandbox works on its own clone of the repository
+  #   cache_scope          tool caches belong to one sandbox, never shared
+  #   auto_stop            idle detection cannot tell that an agent is safe to stop
+  #   resume_on_host_boot  sandboxes resume only on explicit request
+  workspace_mode: {{ y .SandboxDefaults.WorkspaceMode }}
+  cache_scope: {{ y .SandboxDefaults.CacheScope }}
+  auto_stop: {{ .SandboxDefaults.AutoStop }}
+  resume_on_host_boot: {{ .SandboxDefaults.ResumeOnHostBoot }}
+
+# ---------------------------------------------------------------------------
+# resources — cgroup limits. `aggregate` bounds everything the runtime account
+# runs; `sandbox_defaults` bounds one sandbox and is the most a sandbox may ask
+# for. The defaults are a starting profile for a 64 GiB workstation, not a
+# measurement: size them to your host.
+# Sizes take an integer number of bytes or KiB, MiB, GiB, TiB (K, M, G, T mean
+# the same binary units).
+# ---------------------------------------------------------------------------
+resources:
+  # Written into the systemd slice of the runtime account
+  # (/etc/systemd/system/user-<uid>.slice.d/50-smith-limits.conf). An edit here
+  # takes effect only after `sudo smith install --apply` rewrites that file;
+  # `smith doctor` reports the difference until then.
+  aggregate:
+    # Relative CPU share against the rest of the host, 1..10000; a normal
+    # service has 100, so 50 yields to your own work under contention.
+    cpu_weight: {{ .Resources.Aggregate.CPUWeight }}
+    # Above memory_high the kernel throttles and reclaims; at memory_max it
+    # kills. memory_high must be below memory_max.
+    memory_high: {{ .Resources.Aggregate.MemoryHigh }}
+    memory_max: {{ .Resources.Aggregate.MemoryMax }}
+    # Maximum number of processes and threads.
+    pids_max: {{ .Resources.Aggregate.PidsMax }}
+
+  sandbox_defaults:
+    # Hard CPU limit in CPUs (1.5 = one and a half cores). null means no hard
+    # limit: sandboxes share CPU by weight only.
+    cpu_quota: {{ quota .Resources.SandboxDefaults.CPUQuota }}
+    # Memory and process limit of one sandbox including its services; neither
+    # may exceed the aggregate.
+    memory_max: {{ .Resources.SandboxDefaults.MemoryMax }}
+    pids_max: {{ .Resources.SandboxDefaults.PidsMax }}
+
+# ---------------------------------------------------------------------------
+# egress — the CONNECT-only proxy (smith-egress) a restricted-egress sandbox
+# goes out through. Private, loopback, link-local and cloud metadata addresses
+# are denied in every mode.
+# ---------------------------------------------------------------------------
+egress:
+  # Account smith-egress runs as; must differ from runtime.account, because the
+  # firewall rule keys on the runtime UID. Created by `smith install`.
+  proxy_account: {{ y .Egress.ProxyAccount }}
+
+  # Port the proxy listens on at the host loopback, 1024..65535. The nftables
+  # rule `smith install` writes uses it, so changing it needs an install run.
+  proxy_port: {{ .Egress.ProxyPort }}
+
+  # Hosts a sandbox in allowlist mode may reach. `smith install` writes the
+  # default list; edit it there.
+  allowlist: {{ y .Egress.Allowlist }}
+
+  # true: every restricted-egress sandbox gets its proxy token and the
+  # HTTP_PROXY/HTTPS_PROXY environment. Leave it on: it belongs to the
+  # smith-egress service `smith install` sets up. (The built-in default is
+  # false, for a development smithd that runs without the proxy.)
+  sandbox_proxy: {{ .Egress.SandboxProxy }}
+
+  # Ceiling for what any sandbox may reach:
+  #   allowlist  only egress.allowlist
+  #   public     a sandbox may be created with `--egress public`, which admits
+  #              any host resolving to public addresses on public_ports
+  mode: {{ y .Egress.Mode }}
+
+  # Destination ports public mode admits.
+  public_ports: {{ ints .Egress.PublicPorts }}
+
+  # Address a sandbox uses to reach the host's loopback proxy. Empty means
+  # 10.0.2.2, the RootlessKit default for both pasta and slirp4netns. Must be an
+  # IP address.
+  gateway: {{ y .Egress.Gateway }}
+
+# ---------------------------------------------------------------------------
+# access — SSH into sandboxes (`smith attach`, `smith ssh`).
+# ---------------------------------------------------------------------------
+access:
+  # Host loopback port range a sandbox's SSH relay is published on,
+  # [low, high] with 1024 <= low < high <= 65535. The access policy and the
+  # nftables rule `smith install` writes use it, so changing it needs an
+  # install run.
+  host_port_pool: {{ ints .Access.HostPortPool }}
+
+  # Account the SSH gateway helper runs as. Created by `smith install`.
+  gateway_account: {{ y .Access.GatewayAccount }}
+
+  # Fixed policy, only the shown value is accepted:
+  #   transport          OpenSSH on both ends
+  #   host_bind          sandbox endpoints listen on loopback only
+  #   public_exposure    never published beyond the host
+  #   forward_agent      your SSH agent never enters a sandbox
+  #   identity_scope     each sandbox has its own host key, keyed by its UUID
+  #   verify_host_keys   host key checking cannot be turned off
+  #   ingress_mechanism  SSH reaches the sandbox through an exec relay
+  transport: {{ y .Access.Transport }}
+  host_bind: {{ y .Access.HostBind }}
+  public_exposure: {{ .Access.PublicExposure }}
+  forward_agent: {{ .Access.ForwardAgent }}
+  identity_scope: {{ y .Access.IdentityScope }}
+  verify_host_keys: {{ .Access.VerifyHostKeys }}
+  ingress_mechanism: {{ y .Access.IngressMechanism }}
+
+# ---------------------------------------------------------------------------
+# remote_control — running `smith` from another machine over SSH (ADR-0033).
+# ---------------------------------------------------------------------------
+remote_control:
+  # Host account remote clients log in as; the sshd drop-in `smith install`
+  # writes refers to it, so renaming needs an install run.
+  account: {{ y .RemoteControl.Account }}
+
+  # Request word the relay accepts on that SSH channel, 3..32 characters of
+  # a-z, 0-9 and `-`, starting with a letter. Clients must use the same word.
+  request_literal: {{ y .RemoteControl.RequestLiteral }}
+
+  # Fixed: the control channel is SSH stdio.
+  transport: {{ y .RemoteControl.Transport }}
+
+# ---------------------------------------------------------------------------
+# terminal — the interactive terminal inside a sandbox.
+# ---------------------------------------------------------------------------
+terminal:
+  # The terminal server new interactive sandboxes get: herdr-tui (the Herdr
+  # TUI server) or herdr-core (the server the Herdr app and `hc` talk to).
+  # A project can name another (`smith project set NAME --terminal`), and
+  # so can one sandbox (`smith create --terminal`). A sandbox keeps the
+  # terminal it was created with, so changing this moves no existing
+  # sandbox. The earlier name of herdr-tui, herdr, is still read.
+  provider: {{ y .Terminal.Provider }}
+  # Fixed: smith owns resuming a sandbox after a cold start.
+  cold_resume_owner: {{ y .Terminal.ColdResumeOwner }}
+
+# ---------------------------------------------------------------------------
+# auth — where auth profile secrets are stored. Profiles and grants
+# themselves live in the registry and are managed with `smith auth`, not here.
+# ---------------------------------------------------------------------------
+auth:
+  # Secret backend:
+  #   file    one 0700 directory under the state directory (access control,
+  #           not encryption)
+  #   memory  tests only; secrets are lost when smithd stops
+  secret_store: {{ y .Auth.SecretStore }}
+
+  # Directory of the file backend, absolute. Empty means <state_dir>/secrets.
+  secret_dir: {{ y .Auth.SecretDir }}
+
+  git_forge:
+    # Default of `smith auth add --type git-forge --allow-workflows`: request
+    # new GitHub tokens with the Workflows permission, which lets a push change
+    # .github/workflows. Only shapes new profiles; GitLab has no such scope.
+    allow_workflows: {{ .Auth.GitForge.AllowWorkflows }}
+
+# ---------------------------------------------------------------------------
+# image_refresh — daily rebuild of the runtime image with newer releases of
+# the components the image lock lets move (ADR-0027). `smith image refresh`
+# runs it by hand whether this is on or not.
+# ---------------------------------------------------------------------------
+image_refresh:
+  enabled: {{ .ImageRefresh.Enabled }}
+
+  # Local time span the daily run starts in, HH:MM-HH:MM. It may wrap
+  # midnight (22:00-04:00).
+  window: {{ y .ImageRefresh.Window }}
+
+  # Per-component override of the lock's refresh policy. Only claude-code,
+  # codex-cli, herdr and herdr-core can move; a component the lock pins
+  # exactly cannot be made to move from here. Every field is optional; an
+  # omitted one keeps the lock's value. `smith image status` shows the policy
+  # in effect.
+  #
+  #   follow   latest | none (stay on the lock's pin)
+  #   channel  claude-code only: stable | latest
+  #   min_age  how old a release must be before it is taken, as a Go duration
+  #            (24h, 72h, 0s)
+{{- if .ImageRefresh.Components }}
+  components:
+{{- range $name, $c := .ImageRefresh.Components }}
+    {{ $name }}:
+{{- if $c.Follow }}
+      follow: {{ y $c.Follow }}
+{{- end }}
+{{- if $c.Channel }}
+      channel: {{ y $c.Channel }}
+{{- end }}
+{{- if $c.MinAge }}
+      min_age: {{ y $c.MinAge }}
+{{- end }}
+{{- end }}
+{{- else }}
+  #components:
+    #claude-code:
+      #channel: latest
+    #codex-cli:
+      #min_age: 72h
+    #herdr:
+      #follow: none
+{{- end }}
+
+# ---------------------------------------------------------------------------
+# security — isolation switches that must stay off. They exist so that an
+# attempt to turn one on fails with a clear error instead of an unknown key.
+# ---------------------------------------------------------------------------
+security:
+  runtime_socket_in_guest: {{ .Security.RuntimeSocketInGuest }}   # Docker socket inside a sandbox
+  arbitrary_host_mounts: {{ .Security.ArbitraryHostMounts }}     # host paths mounted into a sandbox
+  host_namespaces: {{ .Security.HostNamespaces }}           # host PID/network/IPC namespaces
+  privileged: {{ .Security.Privileged }}                # privileged containers
