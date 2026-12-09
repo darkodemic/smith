@@ -1,6 +1,6 @@
 # ADR-0041: Smith desktop application: technology and architecture
 
-Status: PROPOSED and implemented for Linux on the operator's word, awaiting the operator's review (26 November 2026). The operator chose Wails v3 (question 1), a separate optional application and the frontend stack of D7 (question 2), and the spike confirmed the shell on Linux (`docs/observations/desktop-spike.md`). The same night the operator lifted the wait for the public release and asked for the whole implementation in one pull request: the client core (`internal/client`), the application (`desktop/`) with its eight screens and the `smith-desktop` package are built and checked slice by slice. Questions 3, 4, 6, 7 and 8 were not answered; the implementation follows the recommendation of each, and section 8 says so per question. Not done: any run on macOS or Windows (the application compiles for both), the acceptance entries that need a person (native dialogs, the installed package, the design), and what D1 lists as not in the first version. The plan is `2026-11-26-desktop-application-implementation.md` | Date: 26 November 2026 | Last amended: 27 November 2026 (see Amendments) | Related: ADR-0031 (`smith tui`, proposed and postponed; the same control API, the same polling, the same sanitization rule), ADR-0033 (default remote on a device: the channel a laptop uses today), ADR-0037 (VM backend), ADR-0017 (packaging: nfpm packages, GitHub Releases, tiers of distributions), ADR-0020 §9 (the `--ui-events` stream of the install root step), ADR-0011 (secrets never leave the daemon), handover (chapters on CLI output and terminal sanitization), GitHub issues #24 (public repository), #40 (Darwin client), #15 (release pipeline), `internal/control/protocol.go`, `internal/controlapi/api.go`, `internal/remote/transport.go`, `cmd/smith`
+Status: PROPOSED and implemented for Linux on the operator's word, awaiting the operator's review (26 November 2026). The operator chose Wails v3 (question 1), a separate optional application and the frontend stack of D7 (question 2), and the spike confirmed the shell on Linux (`docs/observations/desktop-spike.md`). The same night the operator lifted the wait for the public release and asked for the whole implementation in one pull request: the client core (`internal/client`), the application (`desktop/`) with its eight screens and the `smith-desktop` package are built and checked slice by slice. Questions 3, 4, 6, 7 and 8 were not answered; the implementation follows the recommendation of each, and section 8 says so per question. Not done: any run on macOS or Windows (the application compiles for both), the acceptance entries that need a person (native dialogs, the installed package, the design), and what D1 lists as not in the first version. The plan is `2026-11-26-desktop-application-implementation.md` | Date: 26 November 2026 | Last amended: 27 November 2026 (see Amendments) | Related: ADR-0031 (`smith tui`, proposed and postponed; the same control API, the same polling, the same sanitization rule), ADR-0033 (default remote on a device: the channel a laptop uses today), ADR-0037 (VM backend), ADR-0017 (packaging: nfpm packages, GitHub Releases, tiers of distributions), ADR-0020 §9 (the `--ui-events` stream of the install root step), ADR-0011 (secrets never leave the daemon), handover (chapters on CLI output and terminal sanitization), the move to the public repository, GitHub issue #7 (Darwin client), the release pipeline (ADR-0042), `internal/control/protocol.go`, `internal/controlapi/api.go`, `internal/remote/transport.go`, `cmd/smith`
 
 ## 1. Context
 
@@ -11,7 +11,7 @@ On 26 November 2026 the operator asked for a desktop application for Smith: "a d
 - **One control channel.** `smith` talks to `smithd` with newline-delimited JSON requests and responses (`internal/control/protocol.go`, protocol version 1): over a Unix socket authorized by `SO_PEERCRED` and the group `smith-control`, or over the stdio of the system `ssh` binary to the forced command `smith-control-stdio` on a registered remote (`internal/remote/transport.go`, ADR-0033). A response is `progress`, `result` or `error`. There is no HTTP API and no listening TCP port.
 - **The API covers what the application has to show and change.** `internal/controlapi/api.go` has about 90 methods: `sandbox.*` (list, inspect, lifecycle, logs, upgrade), `system.info|stats|gc`, `auth.*` (profiles, routes, defaults, usage), `project.*` (repositories, grants, defaults), `setup.*` (agent setup revisions, secrets, OAuth), `access.key.*`, `image.status`, `image.refresh.status`, `egress.log`.
 - **The client logic lives in `package main`.** `cmd/smith` has 22,028 lines in 64 files without tests. Besides the command definitions it holds the client flows: the browser login for subscriptions, the local repository transfer of `smith up`, `fetch`, `put` and `get` over SFTP, the reconciliation of Herdr and herdr-core machines, the SSH aliases, the remotes file, the project context. Nothing outside `cmd/smith` can import it.
-- **Client builds per OS.** `GOOS=darwin GOARCH=arm64 go build ./cmd/smith` passes (since 23 November 2026; never run on a Mac, issue #40). `GOOS=windows GOARCH=amd64 go build ./cmd/smith` fails in `internal/quietrun` (`Setsid`, `syscall.Kill`), `internal/filelock` (`unix.Flock`), `internal/auth/secrets` (`syscall.Stat_t`, `O_NOFOLLOW`) and `internal/securedir`.
+- **Client builds per OS.** `GOOS=darwin GOARCH=arm64 go build ./cmd/smith` passes (since 23 November 2026; never run on a Mac, issue #7). `GOOS=windows GOARCH=amd64 go build ./cmd/smith` fails in `internal/quietrun` (`Setsid`, `syscall.Kill`), `internal/filelock` (`unix.Flock`), `internal/auth/secrets` (`syscall.Stat_t`, `O_NOFOLLOW`) and `internal/securedir`.
 - **The module graph.** Smith has 105 modules in its graph; the development build of `smith` is 31.2 MB.
 - **Host configuration is a root-owned file.** `/etc/smith/config.yaml` is `root:root 0644` and is written by `smith install` (ADR-0034). No control method changes it, and in remote mode the client does not read it.
 
@@ -144,7 +144,7 @@ Through `control.Client`, exactly as the CLI: the local socket when a daemon run
 | Step | Device | Daemon | Needs |
 | --- | --- | --- | --- |
 | 1 | Linux | local socket or a remote | this ADR |
-| 2 | macOS | a remote Linux host (ADR-0033) | issue #40 closed (a real pass from a Mac), a Mac build and signing |
+| 2 | macOS | a remote Linux host (ADR-0033) | issue #7 closed (a real pass from a Mac), a Mac build and signing |
 | 3 | Windows | a remote Linux host | a Windows build of the client packages that fail today (section 1); the OpenSSH client, an optional Windows feature since Windows 10 build 1809 |
 | 4 | macOS and Windows | a Smith host on the same device | a separate ADR: `smithd` depends on systemd, nftables and Linux accounts, so the realistic shape is a managed Linux VM that holds the whole Smith host, reached over the remote channel that already exists |
 
@@ -202,7 +202,7 @@ The spike passes when the first three rows pass.
 ## 4. Rollout order
 
 1. The operator's answers (section 8).
-2. Public release first (issue #24); nothing below starts before it.
+2. Public release first; nothing below starts before it.
 3. Spike D9.
 4. `internal/client`: an inventory of `cmd/smith` (which flows are client logic, which are terminal presentation), then the extraction in slices, each a pull request with the CLI behaviour unchanged and the cheatsheet untouched.
 5. `smith-desktop` read-only: Sandboxes and Host screens against `fake`, then against the reference host.
@@ -245,7 +245,7 @@ The spike passes when the first three rows pass.
 - Installing, uninstalling and reconfiguring the host from the application.
 - New daemon methods (`system.watch`, an operation list, log following, configuration changes): each is its own decision when a screen needs it.
 - A mobile application, although Wails v3 lists iOS and Android as experimental.
-- The release channel, signing keys and the updater: with the release pipeline (issue #15).
+- The release channel, signing keys and the updater: with the release pipeline (ADR-0042).
 
 ## 8. Questions for the operator
 

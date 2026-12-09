@@ -146,8 +146,8 @@ func TestIntegrationM8aManagedClaudeLaunch(t *testing.T) {
 	}
 }
 
-// TestIntegrationM8aLaunchIgnoresTheShellEnvironment covers C37 (issue
-// #55): variables of the environment inventory that the sandbox user's
+// TestIntegrationM8aLaunchIgnoresTheShellEnvironment covers C37:
+// variables of the environment inventory that the sandbox user's
 // shell start files export do not reach the managed agent. The pane shell
 // reads those files from a home the sandbox user can write, so without the
 // filter in the launch wrapper anything running in the sandbox could name

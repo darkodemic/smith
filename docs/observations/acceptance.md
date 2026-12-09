@@ -114,7 +114,7 @@ _Source: docs/specs/pre-v1-auth/PLAN.md_
 | C11 | pass | Unit: size, NUL byte and paths outside the root refused in the repo config and in capture |
 | C12 | pass | Unit TestRotateDisableRemoveAndRecreateKeepIdentitiesApart |
 | C13 | pass | Unit: a change of the metadata revision asks for the grant to be approved again |
-| C14 | pass | T1 TestIntegrationM8aManagedClaudeLaunch: managed launch uses only the approved auth path; T1 TestIntegrationM8aLaunchIgnoresTheShellEnvironment (26 November 2026, issue #55): credential, provider, proxy and CA variables exported by the sandbox user's shell start files do not reach the agent, which keeps the staged credential and the runtime's proxy |
+| C14 | pass | T1 TestIntegrationM8aManagedClaudeLaunch: managed launch uses only the approved auth path; T1 TestIntegrationM8aLaunchIgnoresTheShellEnvironment (26 November 2026): credential, provider, proxy and CA variables exported by the sandbox user's shell start files do not reach the agent, which keeps the staged credential and the runtime's proxy |
 | C15 | pass | T1 M8a: a project settings.json with apiKeyHelper and env.ANTHROPIC_BASE_URL blocks the launch with the exact diagnosis |
 | C16 | not-tested | - |
 | C17 | not-tested | - |
