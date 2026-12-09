@@ -13,7 +13,7 @@ flowchart TD
     C --> D["4. tag the merge commit, push the tag"]
     D --> E{"5. workflow<br/>passes?"}
     E -- yes --> F["GitHub Release"]
-    E -- no --> G["6. remove the tag,<br/>fix through a pull request"]
+    E -- no --> G["6. the tag stays;<br/>fix through a pull request,<br/>next version number"]
     G --> D
 ```
 
@@ -23,6 +23,8 @@ flowchart TD
 - `vMAJOR.MINOR.PATCH-rc.N` is a release candidate. Its notes are the section `## [Unreleased]`, and the Release is marked as a pre-release.
 
 Any other tag that starts with `v` is refused by the workflow.
+
+A version number is used once. A pushed tag stays where it is, whether or not its run produced a Release (step 6), so the gates are tried on the local tag before the push (step 4).
 
 ## 1. The release pull request
 
@@ -68,10 +70,26 @@ On the merge commit, which must be on `main`:
 ```sh
 git fetch origin
 git tag -a vVERSION -m "Smith VERSION" origin/main
+```
+
+`git tag -a` makes an annotated tag with the message given by `-m`; the last argument is the commit it names. The tag is local so far.
+
+**Try the gates before the push.** With the tagged commit checked out and a clean tree:
+
+```sh
+task release RELEASE=1
+task release-smoke RELEASE=1
+```
+
+These are the commands of the workflow's `build` job. They refuse a `git describe` that is not exactly the tag, an unresolved or wrong pin, a missing changelog section and a tarball that does not work without Go. The two gates only the workflow has are the form of the tag name and the commit being on `main`. When one of the commands refuses, `git tag -d vVERSION` deletes the local tag; nothing reached the remote, and the version number is still free.
+
+Then push:
+
+```sh
 git push origin vVERSION
 ```
 
-`git tag -a` makes an annotated tag with the message given by `-m`; the last argument is the commit it names. `git push origin vVERSION` pushes that one tag and nothing else.
+It pushes that one tag and nothing else. From here on the tag cannot be deleted or moved.
 
 ## 5. What the workflow checks
 
@@ -85,14 +103,16 @@ When all three pass, the Release is on the repository's Releases page. For a sec
 
 ## 6. When the workflow fails
 
-A tag whose run failed has no Release. Do not move the tag to another commit while it is on the remote, and do not retry by hand what the workflow refused.
+A tag whose run failed has no Release, and it stays (operator, 9 December 2026). The ruleset `release tags` of the repository refuses deleting or moving a tag that starts with `v`, for every account, so a version number that reached the remote names one commit for good. Do not retry by hand what the workflow refused.
 
 1. Read which gate refused, in the log of the `build` or `checks` job.
-2. Remove the tag: `git push origin :refs/tags/vVERSION` deletes it on the remote (the colon with nothing before it means "push nothing to this ref"), `git tag -d vVERSION` deletes the local one.
-3. Fix the cause through a pull request.
-4. Tag the new merge commit with the same version; nothing was published under it.
+2. Fix the cause through a pull request. When a helper pin is what failed, that is a new release pull request (step 1).
+3. Tag the new merge commit with the next version number: the next `-rc.N` after a release candidate, the next patch version after a release. After a failed release the pull request of step 2 also renames the changelog section to the new version and says in one line under the heading that the skipped version was tagged and never published.
+4. Leave the failed tag as it is. It has no Release, so the Releases page does not show it.
 
-A run that failed for a reason outside the repository (a runner or network fault) can be run again from the Actions page without touching the tag.
+A tag with a mistyped name or on the wrong commit needs no fix in the tree: tag the right commit with the right name. When both tags are on one commit, `git describe` names the annotated tag that was made later, which is the new one.
+
+A run that failed for a reason outside the repository (a runner or network fault) can be run again from the Actions page; the tag and the version stay the same.
 
 ## What a release does not have yet
 

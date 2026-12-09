@@ -1,6 +1,6 @@
 # ADR-0042: Release pipeline, minimal form: a tag publishes a tarball with checksums, the image helpers are pinned
 
-Status: PROPOSED (26 November 2026); the operator answered the three questions of section 7 the same day; slices 1 and 2 are implemented (the tarball and its tasks, the release workflow); slice 3 has the helper pins in the lock and the release install in the README and the quickstart, and the first tag `v0.2.0-rc.1` follows its merge | Date: 26 November 2026 | Related: GitHub issue #15, ADR-0017 (packaging and distribution: D4 release channel, D5 image helpers, D6 signing), ADR-0039 (CI, actions by commit SHA), ADR-0013 (image inputs), ADR-0027 (component pins), `images/versions.lock.yaml`, `Taskfile.yml`, `cmd/smith-imagebuild`, `.github/workflows/ci.yml`
+Status: PROPOSED (26 November 2026); the operator answered the three questions of section 7 the same day; slices 1 and 2 are implemented (the tarball and its tasks, the release workflow); slice 3 has the helper pins in the lock and the release install in the README and the quickstart, and the first tag `v0.2.0-rc.1` follows its merge; since 9 December 2026 a failed tag stays and the next attempt takes the next version number (D4) | Date: 26 November 2026 | Related: GitHub issue #15, ADR-0017 (packaging and distribution: D4 release channel, D5 image helpers, D6 signing), ADR-0039 (CI, actions by commit SHA), ADR-0013 (image inputs), ADR-0027 (component pins), `images/versions.lock.yaml`, `Taskfile.yml`, `cmd/smith-imagebuild`, `.github/workflows/ci.yml`
 
 ## 1. Context
 
@@ -73,7 +73,7 @@ flowchart TD
     tag --> checks["checks: the ci.yml jobs<br/>on the tagged commit"]
     tag --> build["build (contents: read):<br/>gates, task release, smoke test"]
     build --> gate{"Gates and<br/>smoke test pass?"}
-    gate -- no --> stop["No Release;<br/>the tag is removed,<br/>the fix goes through a pull request"]
+    gate -- no --> stop["No Release; the tag stays,<br/>the fix goes through a pull request<br/>and gets the next version number"]
     gate -- yes --> art["Workflow artifact:<br/>tarball, SHA256SUMS, notes"]
     checks --> pub["publish (contents: write):<br/>gh release create"]
     art --> pub
@@ -88,7 +88,7 @@ flowchart TD
 - **Smoke test of the artifact**, in the same job: the tarball is extracted into an empty directory, `bin/smith version` must print the tag, and `bin/smith-imagebuild --print-inputs interactive`, run there with Go removed from `PATH`, must report inputs without a refusal. That proves D2 and D3 on the file a tester downloads. It needs no Docker daemon.
 - **`publish`** runs only for a tag, after `checks` and `build`. It is the only job with `contents: write`; it checks nothing out and runs no build tool, only `gh release create --verify-tag` with the downloaded artifact.
 - **The same entry point locally.** `task release` and `task release-smoke` are what the workflow runs. With `RELEASE=1` they apply the gates (as `task packages RELEASE=1` does today); without it, `task release` builds a development tarball from any commit and reports what a release would refuse, which is what the dry run uses. The gates that read the tree are in `nfpmgen tarball -release` and are refused before anything is written; the two that read git (the form of the pushed tag, the commit on `origin/main`) are steps of the workflow.
-- **A failed release.** A tag whose workflow fails has no Release. The tag is removed, the fix goes through a pull request, and the new commit gets the tag. A tag is pushed by the operator or on the operator's word, like a merge.
+- **A failed release.** A tag whose workflow fails has no Release, and the tag stays (operator, 9 December 2026; until then the tag was removed and the new commit got the same version). The ruleset `release tags` of the public repository refuses deleting or moving a `v*` tag, for every account, so a pushed version number names one commit for good. The fix goes through a pull request, and its merge commit gets the next version number: the next `-rc.N` after a release candidate, the next patch version after a release. To keep a number from being spent on a refusal, the gates that read the tree are run on the local tag before it is pushed (`docs/runbooks/release.md`, step 4). A tag is pushed by the operator or on the operator's word, like a merge.
 
 ### D5. Checksums only; signing and attestation stay open
 

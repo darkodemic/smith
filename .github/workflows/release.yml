@@ -43,8 +43,9 @@
 #     PATH, answers `smith-imagebuild --print-inputs` from the shipped
 #     helpers without a refusal.
 #
-# A tag whose run fails has no Release: remove the tag, fix through a pull
-# request, tag the new commit (docs/runbooks/release.md).
+# A tag whose run fails has no Release, and it stays: the repository refuses
+# deleting or moving a `v*` tag. Fix through a pull request and tag the new
+# commit with the next version number (docs/runbooks/release.md).
 #
 # Permissions follow ci.yml (ADR-0039): the workflow reads the repository,
 # uses no repository secret, pins every action to a full commit SHA and takes
