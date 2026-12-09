@@ -66,7 +66,7 @@ cd smith-VERSION
 
 `gh release download` fetches every file of the Release with that tag; the two files can also be downloaded from the Releases page of the repository. `sha256sum -c` compares the tarball with the checksum in `SHA256SUMS`: it catches a damaged or cut-off download, not a replaced Release, because releases are not signed yet (ADR-0042 D5). `tar -xzf` extracts into the one directory `smith-VERSION/`.
 
-The tarball is a build tree without the sources (ADR-0042 D2): the host binaries in `bin/`, the image helpers in `bin/linux-amd64/`, the image recipes and the lock in `images/`. The host needs no Go and no checkout. Keep the extracted directory: later runs of `bin/smith install`, for example for a rebuild of the image, are made from it. What an installed `smith` does once the directory is gone was not tried; doing without it is issue #71.
+The tarball is a build tree without the sources (ADR-0042 D2): the host binaries in `bin/`, the image helpers in `bin/linux-amd64/`, the image recipes and the lock in `images/`. The host needs no Go and no checkout. Keep the extracted directory: later runs of `bin/smith install`, for example for a rebuild of the image, are made from it. What an installed `smith` does once the directory is gone was not tried; doing without it is issue #22.
 
 ### From the repository
 

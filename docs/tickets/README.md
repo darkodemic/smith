@@ -11,8 +11,8 @@ From 21 October to 22 November 2026 open work was written down as handover ticke
 | T-0003 | `smith install` does not build a full image when the helpers or the base image change | RESOLVED (23 October 2026, verified on the reference host: input labels on the full build, install compares, then builds and refreshes) | medium |
 | T-0004 | `smith-imagebuild` takes stale helpers from `bin/linux-amd64` | RESOLVED (23 October 2026, verified on the reference host: always compiles from the source tree) | medium |
 | T-0005 | One-time cleanup of the intermediate layers of image `7635b5a6a46f` on the reference host | RESOLVED (22 October 2026, `smith gc --apply` removed the image and the intermediate layers, verified on the reference host) | low |
-| T-0006 | Implementation of ADR-0026 (subscription with a full profile, usage, rotation) | MOVED to GitHub issue #46 (23 November 2026). All five steps of the plan are implemented and verified on the reference host, in `main` since 23 October 2026; what is left are the acceptance IDs ACC05 and ACC07 | high |
-| T-0007 | Agent setup with the operator's real setup | MOVED to GitHub issue #47 (23 November 2026) | medium |
+| T-0006 | Implementation of ADR-0026 (subscription with a full profile, usage, rotation) | MOVED to GitHub issue #11 (23 November 2026). All five steps of the plan are implemented and verified on the reference host, in `main` since 23 October 2026; what is left are the acceptance IDs ACC05 and ACC07 | high |
+| T-0007 | Agent setup with the operator's real setup | MOVED to GitHub issue #12 (23 November 2026) | medium |
 | T-0008 | Removing a setup can leave secrets behind when a revision does not load | RESOLVED (reports unreadable revisions; prune deletes secrets nobody refers to anymore) | low |
 | T-0009 | Implementation of ADR-0028 (sandboxes as saved Herdr machines) | RESOLVED (21 and 22 October 2026, verified on the reference host) | medium |
 | T-0010 | A corrupt revision of one setup breaks push and removal of all setups | RESOLVED (26 October 2026: while an unreadable revision exists, the sweep deletes no blob; push and remove name it, smithd warns) | low |

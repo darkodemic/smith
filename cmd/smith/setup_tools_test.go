@@ -61,8 +61,9 @@ func (d *toolsDaemon) client(t *testing.T) *client {
 	})}
 }
 
-// TestInstallBuildsTheFirstToolsGeneration covers issue #67: an install
-// with the VM backend builds the tools generation when smithd has none,
+// TestInstallBuildsTheFirstToolsGeneration covers ADR-0037 D7 (addendum of
+// 26 November 2026): an install with the VM backend builds the tools
+// generation when smithd has none,
 // with a refresh that leaves the container image alone, and leaves an
 // existing generation to the refresh.
 func TestInstallBuildsTheFirstToolsGeneration(t *testing.T) {

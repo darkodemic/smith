@@ -134,7 +134,7 @@ func TestLaunchEnvironMergesStagedOnTop(t *testing.T) {
 	}
 }
 
-// TestLaunchEnvironDropsInheritedAuthVariables covers issue #55 (C37): a
+// TestLaunchEnvironDropsInheritedAuthVariables covers C37: a
 // variable of the environment inventory that the wrapper inherited, for
 // example from the rc file of the pane shell, does not reach the agent.
 // The staged value of such a key does, and everything else passes.
@@ -163,7 +163,7 @@ func TestLaunchEnvironDropsInheritedAuthVariables(t *testing.T) {
 	}
 }
 
-// TestStageRecordsTheSandboxProxy covers the other half of issue #55: the
+// TestStageRecordsTheSandboxProxy covers the other half of C37: the
 // proxy variables are part of the inventory the wrapper drops, so the root
 // stage step writes the ones the backend set on the runtime into the
 // document, and a value the request sets itself stays.
@@ -216,7 +216,7 @@ func TestStageRecordsTheSandboxProxy(t *testing.T) {
 }
 
 // TestStageTakesTheProxyFromTheSeedInAGuest covers the VM backend's side
-// of issue #55: the stage step runs in a root login of the control channel
+// of C37: the stage step runs in a root login of the control channel
 // there, so the proxy comes from the session document on the seed share,
 // and only when the share is a mount.
 func TestStageTakesTheProxyFromTheSeedInAGuest(t *testing.T) {

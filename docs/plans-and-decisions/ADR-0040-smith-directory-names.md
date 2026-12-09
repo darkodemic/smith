@@ -1,6 +1,6 @@
 # ADR-0040: the name is `smith` everywhere: host and client paths, markers and documents lose `agent-smith`
 
-Status: PROPOSED (23 November 2026); implemented the same day in the change that carries this document, checked with the tests and the search of section 3; the upgrade of the reference host (D4) is not done yet. Three answers of the operator are in it: no migration of an existing install, the sandboxes of the one existing install may be deleted (D4), and the two starting documents are renamed, not removed (D5) | Date: 23 November 2026 | Related: GitHub issue #22, ADR-0003 (placement of `smithd`, the state and runtime directories), ADR-0009 (the token directory under `/run`), ADR-0014 (uninstall), ADR-0017 (packaging, the same paths in `packaging/`), ADR-0020 and ADR-0025 D9 (`smith install`), GitHub issue #56 (the acceptance definitions that still live in the handover document)
+Status: PROPOSED (23 November 2026); implemented the same day in the change that carries this document, checked with the tests and the search of section 3; the upgrade of the reference host (D4) is not done yet. Three answers of the operator are in it: no migration of an existing install, the sandboxes of the one existing install may be deleted (D4), and the two starting documents are renamed, not removed (D5) | Date: 23 November 2026 | Related: ADR-0003 (placement of `smithd`, the state and runtime directories), ADR-0009 (the token directory under `/run`), ADR-0014 (uninstall), ADR-0017 (packaging, the same paths in `packaging/`), ADR-0020 and ADR-0025 D9 (`smith install`), GitHub issue #19 (the acceptance definitions that still live in the handover document)
 
 ## 1. Context
 
@@ -61,7 +61,7 @@ These four steps stand in this document only; a runbook for them would be one mo
 
 ### D5. Documents
 
-- `docs/AGENT_SMITH_HANDOVER.md` becomes `docs/HANDOVER.md` and `docs/AGENT_SMITH_IMPLEMENTATION_PLAN.md` becomes `docs/IMPLEMENTATION_PLAN.md`; their titles become "Smith". Every reference to them in code comments, the acceptance matrix and the documents follows. Whether the two documents stay at all is decided after issue #56.
+- `docs/AGENT_SMITH_HANDOVER.md` becomes `docs/HANDOVER.md` and `docs/AGENT_SMITH_IMPLEMENTATION_PLAN.md` becomes `docs/IMPLEMENTATION_PLAN.md`; their titles become "Smith". Every reference to them in code comments, the acceptance matrix and the documents follows. Whether the two documents stay at all is decided after issue #19.
 - "Agent Smith" in prose becomes "Smith". The four specification packages are named by what they are ("the pre-v1 authentication specification package"), not by their old file names.
 - The paths are rewritten in every document, the earlier ADRs and the recorded observations included. An observation made before 23 November 2026 was made under the old names; this ADR is the one place that says so.
 - `CHANGELOG.md` gets one entry for the rename and keeps the old names in its earlier entries.
@@ -72,7 +72,7 @@ The command and unit names, the accounts and the group, the environment variable
 
 ## 3. Consequences
 
-- After the change `git grep -i -E 'agent[-_]smith'` and `git grep 'Agent Smith'` find this ADR and the earlier entries of `CHANGELOG.md`, nothing else. The looser pattern of issue #22, `agent.smith` without regard to case, also matches three lines that have nothing to do with the name (two lists of helpers, "smith-fake-agent smith-session-init", and one comment).
+- After the change `git grep -i -E 'agent[-_]smith'` and `git grep 'Agent Smith'` find this ADR and the earlier entries of `CHANGELOG.md`, nothing else. The looser pattern the issue of this rename proposed, `agent.smith` without regard to case, also matches three lines that have nothing to do with the name (two lists of helpers, "smith-fake-agent smith-session-init", and one comment).
 - The host and the sandbox now use the same names, `/etc/smith` and `/run/smith`, each in its own filesystem. A document that names such a path says which side it means where that is not plain from the file.
 - A test fixture kept an MCP file directly in `~/.config/smith/`; that is now the protected client directory, and the fixture moved under `setups/`, where the runbook puts such a file.
 - The operator's host is without Smith between the uninstall and the install, and the sandboxes on it are gone. That is the price of D4.
@@ -84,7 +84,7 @@ The command and unit names, the accounts and the group, the environment variable
 
 | Alternative | Why not |
 | --- | --- |
-| `smith install` moves the old directories, `smith uninstall` removes both (the first text of issue #22) | Code and tests for a path only one host ever had, kept for good. Moving the state directory is also more than a rename: the registry and the rootless Docker data hold absolute paths |
+| `smith install` moves the old directories, `smith uninstall` removes both (the first text of the issue of this rename) | Code and tests for a path only one host ever had, kept for good. Moving the state directory is also more than a rename: the registry and the rootless Docker data hold absolute paths |
 | A check in `smith install` or `doctor` that only warns about the old directories | Cheap, but it keeps the old name in the code for the sake of one host whose operator knows about the change |
 | Keep the old paths and rename only the documents | The paths become public with the first release and are then expensive to change |
 | A different new name, for example `/etc/smithd` | The daemon is one of five programs that share the directories; the product name fits all of them, and no package on the checked distributions uses it |
@@ -103,5 +103,5 @@ Checks: `task test`, `task lint`, the integration tests on the development daemo
 
 ## 6. Open
 
-- Fedora and openSUSE package contents were not checked for the new names; issue #16 (install on clean VMs of the supported distributions) covers it in practice.
-- Whether `docs/HANDOVER.md` and `docs/IMPLEMENTATION_PLAN.md` stay, after issue #56.
+- Fedora and openSUSE package contents were not checked for the new names; issue #1 (install on clean VMs of the supported distributions) covers it in practice.
+- Whether `docs/HANDOVER.md` and `docs/IMPLEMENTATION_PLAN.md` stay, after issue #19.

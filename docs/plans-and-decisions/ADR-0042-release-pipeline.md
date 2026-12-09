@@ -1,12 +1,12 @@
 # ADR-0042: Release pipeline, minimal form: a tag publishes a tarball with checksums, the image helpers are pinned
 
-Status: PROPOSED (26 November 2026); the operator answered the three questions of section 7 the same day; slices 1 and 2 are implemented (the tarball and its tasks, the release workflow); slice 3 has the helper pins in the lock and the release install in the README and the quickstart, and the first tag `v0.2.0-rc.1` follows its merge | Date: 26 November 2026 | Related: GitHub issue #15, ADR-0017 (packaging and distribution: D4 release channel, D5 image helpers, D6 signing), ADR-0039 (CI, actions by commit SHA), ADR-0013 (image inputs), ADR-0027 (component pins), `images/versions.lock.yaml`, `Taskfile.yml`, `cmd/smith-imagebuild`, `.github/workflows/ci.yml`
+Status: PROPOSED (26 November 2026); the operator answered the three questions of section 7 the same day; slices 1 and 2 are implemented (the tarball and its tasks, the release workflow); slice 3 has the helper pins in the lock and the release install in the README and the quickstart, and the first tag `v0.2.0-rc.1` follows its merge | Date: 26 November 2026 | Related: ADR-0017 (packaging and distribution: D4 release channel, D5 image helpers, D6 signing), ADR-0039 (CI, actions by commit SHA), ADR-0013 (image inputs), ADR-0027 (component pins), `images/versions.lock.yaml`, `Taskfile.yml`, `cmd/smith-imagebuild`, `.github/workflows/ci.yml`
 
 ## 1. Context
 
 Smith has one tag (`v0.1.0`), no GitHub Release and no published binary. Whoever wants to try it needs the repository, Go and go-task to run `task build`, and then `--allow-unpinned-helpers` on every image build, because `components.smith-helpers` in the lock is `PIN_REQUIRED`.
 
-Issue #15 asks for the whole release pipeline. The operator's scope for now (26 November 2026): a tag makes a Release with a tarball and checksums, and the helpers are pinned. Native packages and attestation come later.
+The issue behind this ADR asked for the whole release pipeline. The operator's scope for now (26 November 2026): a tag makes a Release with a tarball and checksums, and the helpers are pinned. Native packages and attestation come later.
 
 Facts from the code (checked on `main` on 26 November 2026):
 
@@ -16,7 +16,7 @@ Facts from the code (checked on `main` on 26 November 2026):
 - **The pin machinery exists.** `task helper-pins` prints the lock entry with a SHA-256 per helper, `verifyHelpers` refuses a helper whose hash differs from a resolved pin, `smith lock verify` fails while any entry is `PIN_REQUIRED`, and `--allow-unpinned-helpers` turns a mismatch into a label on the image.
 - **The package tooling has the pieces a tarball needs.** `internal/packaging` lists the host binaries, the image helpers and the files of `images/` that are shipped (`ImageFiles`, without `spikes/` and the context drop zones), `ParseDescribe` and `IsRelease` tell a clean exact tag from a development build, `task licenses` writes `THIRD_PARTY_LICENSES`, and `nfpmgen` already writes a `SHA256SUMS`.
 - **CI** (`ci.yml`, ADR-0039) runs the checks on pull requests and on `main`, with read-only permissions and every action pinned by commit SHA. Nothing runs on a tag.
-- The repository is private until the move to the public one (issue #24).
+- The repository is private until the move to the public one.
 
 ## 2. Decision
 
@@ -29,7 +29,7 @@ A tag `vMAJOR.MINOR.PATCH`, or `vMAJOR.MINOR.PATCH-rc.N` for a release candidate
 
 The text of the Release is the version's section of `CHANGELOG.md` (ADR-0017 addendum of 21 November 2026); a release candidate takes the `[Unreleased]` section and is marked as a pre-release.
 
-Not part of this form: `.deb`, `.rpm` and `.pkg.tar.zst` (ADR-0017 D4, D8 and D9 stay paused), a signature or an attestation (D5 below), a macOS client binary (issue #40: the client was never run on a Mac), `aarch64`.
+Not part of this form: `.deb`, `.rpm` and `.pkg.tar.zst` (ADR-0017 D4, D8 and D9 stay paused), a signature or an attestation (D5 below), a macOS client binary (issue #7: the client was never run on a Mac), `aarch64`.
 
 ### D2. The tarball is a build tree without the sources
 
@@ -57,7 +57,7 @@ The messages of `smith install` that say "the source tree" when `smith-imagebuil
 ### D3. The helper pins are recorded in the pull request that prepares a release, and verified at the tag
 
 - **Where the pins come from.** The pull request that prepares a release replaces the `components.smith-helpers` entry in `images/versions.lock.yaml` with the output of `task helper-pins` and reviews the diff, like every other pin. This works because of the third fact of section 1: the commit that adds the pins changes only the lock, so the helpers built from it, and from the merge commit that gets the tag, are the bytes that were pinned.
-- **What the entry names.** Its `version` and `source` name the tree the pins were computed from, which is the parent of the pin commit. A commit cannot contain its own hash, and the move to the public repository rewrites the hashes anyway (issue #24). The SHA-256 values are the pin; they do not change in a history rewrite.
+- **What the entry names.** Its `version` and `source` name the tree the pins were computed from, which is the parent of the pin commit. A commit cannot contain its own hash, and the move to the public repository rewrites the hashes anyway. The SHA-256 values are the pin; they do not change in a history rewrite.
 - **The gate.** The release build compiles the helpers from the tagged commit and refuses to produce a tarball when one differs from the lock, or when the lock has any `PIN_REQUIRED`. A release therefore cannot ship helpers its own lock rejects.
 - **Between releases** the entry on `main` describes the helpers of the last release. A build from a tree whose helpers changed since is refused without `--allow-unpinned-helpers` and labelled with it: the development flow of today. The one difference is that a tree whose helpers still match the pins builds without the flag.
 - **No check on pull requests that the pins are current.** It would force a new pin into every change of a helper, of a module a helper imports or of the Go version, and two such pull requests open at once would conflict on the lock.
@@ -81,7 +81,7 @@ flowchart TD
 ```
 
 - **Triggers.** A pushed tag `v*` runs all three jobs. A pull request that touches the release files (`release.yml`, `Taskfile.yml`, `internal/packaging/**`, `cmd/smith-imagebuild/**`, `images/versions.lock.yaml`) and a manual `workflow_dispatch` run `build` only, as a dry run: the tarball is a workflow artifact and nothing is published. A change of the pipeline is thereby tried before a tag depends on it.
-- **Off while the repository is private** (operator, 27 November 2026). The artifact storage quota of the account was used up that day and refused the upload, which failed the dry runs of two pull requests whose gates had passed. Until the move to the public repository (issue #24) nothing is uploaded: the upload step of `build` and the whole `publish` job have the condition `!github.event.repository.private`. A tag in the private repository therefore gets `checks`, the gates, the build and the smoke test, and no Release; `build` says so in a notice. Both steps stay in the workflow and turn on by themselves in a public repository, where artifact storage is not metered. Until then a tarball for a tester is built on a development host: `task release RELEASE=1` on a clean checkout of the tag.
+- **Off while the repository is private** (operator, 27 November 2026). The artifact storage quota of the account was used up that day and refused the upload, which failed the dry runs of two pull requests whose gates had passed. Until the move to the public repository nothing is uploaded: the upload step of `build` and the whole `publish` job have the condition `!github.event.repository.private`. A tag in the private repository therefore gets `checks`, the gates, the build and the smoke test, and no Release; `build` says so in a notice. Both steps stay in the workflow and turn on by themselves in a public repository, where artifact storage is not metered. Until then a tarball for a tester is built on a development host: `task release RELEASE=1` on a clean checkout of the tag.
 - **The release pull request is checked before the tag.** On a pull request from a branch `release/...` the dry run applies the two gates about the lock (`task release PINS=1`: no unresolved pin, every helper as pinned). A wrong pin, or a runner that builds other bytes than the host the pins came from, fails on that pull request and not after the tag was pushed.
 - **`checks`** calls `ci.yml` as a reusable workflow (`workflow_call` is added to it), so a tag gets the same build, lint, tests, secret scan and `govulncheck` as a pull request, from one definition.
 - **`build`** has `contents: read`. Its gates, in order: the tag has the form of D1; the tagged commit is reachable from `origin/main` (Rule 4 of the project instructions: `main` changes only through pull requests); `git describe` is a clean exact tag (`packaging.IsRelease`); `smith lock verify` passes; the helpers match their pins (D3); the changelog has a non-empty section for the version. Then `task release` writes the tarball, `SHA256SUMS` and the notes file.
@@ -110,7 +110,7 @@ Each slice is one pull request against `main` from its own worktree.
 | --- | --- | --- | --- |
 | 1 | `feat/release-pipeline` | This ADR. `smith-imagebuild`: prebuilt helpers in a tree without `go.mod`, with tests through the injected `deps`. `nfpmgen tarball` (the archive of D2, `SHA256SUMS` and `RELEASE_NOTES.md`, from the lists in `internal/packaging`), `task release` with the gates of D4 and `task release-smoke`. `task image-helpers` takes the toolchain of `go.mod` and clears `GOFLAGS`, `GOAMD64` and `GOEXPERIMENT`, the way `goBuild` does. Reworded messages. | Unit tests. On the reference host, 26 November 2026: two runs of `task release` gave the same file; `task release-smoke` passed (the extracted `smith-imagebuild --print-inputs interactive` used the shipped helpers with Go off `PATH`); `bin/smith install --plan` in the extracted directory planned the binaries from its `bin/` and the lock from its `images/`. Not done: an applied install from the tarball. |
 | 2 | `ci/release-workflow` | `release.yml`, `workflow_call` in `ci.yml`, the lock gates alone as `PINS=1` (`nfpmgen tarball -pins`), `docs/runbooks/release.md`, the addendum of ADR-0017. | `actionlint` with `shellcheck` over both workflows. The dry run on the pull request itself passed, and the helper checksums of the runner are the reference host's (section 1). The tag path of the workflow (`checks`, the gates, `publish`) runs for the first time with the tag of slice 3. |
-| 3 | `release/<version>` | The first release pull request: helper pins in the lock, the release install in `README.md` and `docs/runbooks/quickstart.md`. After the merge the operator pushes the tag `v0.2.0-rc.1`. | On the reference host, 26 November 2026, with the pins of `task helper-pins` in the lock: `smith lock verify` reports no pending pin, `task release PINS=1` accepts the four helpers, and `task release-smoke PINS=1` gets the inputs of the interactive image from the extracted tarball without a refusal. The dry run with the lock gates on the pull request; then the workflow publishes the Release. The operator installs from the downloaded tarball on a host without Go; the clean-VM install test is issue #16 and takes this tarball as its input. |
+| 3 | `release/<version>` | The first release pull request: helper pins in the lock, the release install in `README.md` and `docs/runbooks/quickstart.md`. After the merge the operator pushes the tag `v0.2.0-rc.1`. | On the reference host, 26 November 2026, with the pins of `task helper-pins` in the lock: `smith lock verify` reports no pending pin, `task release PINS=1` accepts the four helpers, and `task release-smoke PINS=1` gets the inputs of the interactive image from the extracted tarball without a refusal. The dry run with the lock gates on the pull request; then the workflow publishes the Release. The operator installs from the downloaded tarball on a host without Go; the clean-VM install test is issue #1 and takes this tarball as its input. |
 
 Slice 1 leaves the lock at `PIN_REQUIRED`, so nothing changes for a source build until slice 3. With the pins of slice 3 the inputs digest of the image changes once, so the next `smith install` on a host that has an image does one full rebuild.
 
@@ -121,14 +121,14 @@ Positive:
 - A tester needs the tarball and nothing else: no clone, no Go, no go-task, no `--allow-unpinned-helpers`.
 - The `Image lock` warning of `smith doctor` (unresolved pins) goes away with the first pin.
 - No new install mode and no new command of `smith`; the release install is the tarball mode that the reference host has run since September.
-- The pins hold across the history rewrite of issue #24, because they are checksums of content.
+- The pins hold across the history rewrite of the move to the public repository, because they are checksums of content.
 
 Negative:
 
 - The image inputs record the unpinned helpers (`UNPINNED`, ADR-0013). Once the pins exist and match, that value becomes empty, so the first `smith install` after slice 3 on a host with an existing image does one full image build.
 - A tarball install does not copy `smith-imagebuild` or the recipes to the host, as today. The extracted directory is what builds the image, so the tester keeps it until the install is finished, and needs it again to rebuild the image.
 - The pins on `main` go stale with the first change of a helper after a release (D3). That is visible only as the flag a source build needs, which it needs today on every build.
-- Until issue #24 the Release is in a private repository: a tester needs read access to it.
+- Until the move to the public repository the Release is in a private repository: a tester needs read access to it.
 
 Risks:
 
@@ -144,18 +144,18 @@ Risks:
 | `smith install` passes `--skip-go-build` when the tree has no `go.mod` | The manual `bin/smith-imagebuild interactive` of the runbook would still fail in a release tree. One rule in `smith-imagebuild` covers both paths. |
 | Pins checked on every pull request | See D3: churn in the lock and conflicts between parallel pull requests, for a value that only a release reads. |
 | The workflow computes the pins and commits them at the tag | A workflow that writes to `main` breaks Rule 4 and needs a write token in the build job; and the tagged commit would no longer be the one that was reviewed. |
-| Helpers not pinned at all in a release tree, trusted because they came in the tarball | The lock would keep `PIN_REQUIRED` and every image of a release would carry the "unpinned" label, which is the state issue #15 exists to end. |
+| Helpers not pinned at all in a release tree, trusted because they came in the tarball | The lock would keep `PIN_REQUIRED` and every image of a release would carry the "unpinned" label, which is the state the release pipeline exists to end. |
 | goreleaser | It would replace `task build` and the version and path injection that `Taskfile.yml` and `internal/packaging` already own, for two files. |
 | A third-party release action | `gh` is on the runner; one more action is one more pinned SHA and one more party with the write token. |
 | One job with `contents: write` | The build would run the whole toolchain and the repository's code with a token that can publish. Two more pinned actions (artifact upload and download) buy the separation. |
 
 ## 6. Out of scope
 
-Native packages and their linters (ADR-0017 D3, D8, D9), an apt, dnf or pacman repository, signatures and attestations (ADR-0017 D6), a published image (ADR-0017 D5, the legal question B9), macOS and `aarch64` artifacts, GitHub repository settings such as immutable releases and tag protection (they are set on the public repository, issue #24).
+Native packages and their linters (ADR-0017 D3, D8, D9), an apt, dnf or pacman repository, signatures and attestations (ADR-0017 D6), a published image (ADR-0017 D5, the legal question B9), macOS and `aarch64` artifacts, GitHub repository settings such as immutable releases and tag protection (they are set on the public repository).
 
 ## 7. Questions to the operator
 
-1. **The first tag.** Decided (operator, 26 November 2026): `v0.2.0-rc.1`, in the present private repository. It proves the pipeline and is the input of issue #16; the first public version is tagged in the new repository after issue #24.
-2. **Keeping the extracted directory** (section 4, second negative). Decided (operator, 26 November 2026): accepted for the minimal form, and the README says so. What happens when the directory is gone is GitHub issue #71: the installed `smith` fetches the release tree again and uses it. The directory holds prebuilt files only: neither the install nor a later image build compiles anything, and no step of either needs Go.
+1. **The first tag.** Decided (operator, 26 November 2026): `v0.2.0-rc.1`, in the present private repository. It proves the pipeline and is the input of issue #1; the first public version is tagged in the new repository.
+2. **Keeping the extracted directory** (section 4, second negative). Decided (operator, 26 November 2026): accepted for the minimal form, and the README says so. What happens when the directory is gone is GitHub issue #22: the installed `smith` fetches the release tree again and uses it. The directory holds prebuilt files only: neither the install nor a later image build compiles anything, and no step of either needs Go.
 3. **The dry run on pull requests** (D4). Decided (operator, 26 November 2026): kept.
 4. **Artifacts and the Release in the private repository** (D4). Decided (operator, 27 November 2026): nothing is uploaded and nothing is published until the repository is public; the build and its gates run, the upload and `publish` stay in the workflow, switched off. `publish` has therefore never run.

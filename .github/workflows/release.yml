@@ -17,7 +17,7 @@
 # test, and no Release. The artifact storage quota of the account is used
 # up, and it refuses the upload. Both conditions read
 # `github.event.repository.private`, so the steps turn on by themselves in
-# the public repository (issue #24), where artifact storage is not metered.
+# the public repository, where artifact storage is not metered.
 #
 # A pull request that touches the files the release is made from, and a
 # manual run (`workflow_dispatch`), run `build` alone as a dry run: the same

@@ -76,7 +76,7 @@ jobs:
         run: go mod tidy -diff
       - name: build
         run: go build ./...
-      # The smith client must also build for macOS (ADR-0033, issue #40):
+      # The smith client must also build for macOS (ADR-0033, issue #7):
       # a cross-compile and go vet for darwin/arm64 and darwin/amd64. Nothing
       # is run or published; the step only catches a Linux-only call in a
       # package the client shares with the daemon.

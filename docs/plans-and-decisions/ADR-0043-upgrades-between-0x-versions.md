@@ -1,19 +1,19 @@
 # ADR-0043: Upgrades between 0.x versions: what an upgrade keeps, and where a break is announced
 
-Status: ADOPTED (26 November 2026). The operator the same day: the public release need not be 1.0, it can be 0.x.0, with a few versions that others test, and 1.0 is locked after a couple of months; the rule below was proposed to him and accepted as proposed. Nothing is implemented by this ADR: it is a rule for the releases from 0.2.0 on, and section 5 lists what it asks of later work | Date: 26 November 2026 | Related: ADR-0040 (D4, no migration from the earlier directory names), ADR-0042 (release pipeline, the first tag), ADR-0034 (documented configuration, obsolete keys), ADR-0027 (image refresh and `smith upgrade`), ADR-0033 (remote use), ADR-0010 (launch wrapper, addendum of 26 November 2026), GitHub issues #16 and #24, `CHANGELOG.md`
+Status: ADOPTED (26 November 2026). The operator the same day: the public release need not be 1.0, it can be 0.x.0, with a few versions that others test, and 1.0 is locked after a couple of months; the rule below was proposed to him and accepted as proposed. Nothing is implemented by this ADR: it is a rule for the releases from 0.2.0 on, and section 5 lists what it asks of later work | Date: 26 November 2026 | Related: ADR-0040 (D4, no migration from the earlier directory names), ADR-0042 (release pipeline, the first tag), ADR-0034 (documented configuration, obsolete keys), ADR-0027 (image refresh and `smith upgrade`), ADR-0033 (remote use), ADR-0010 (launch wrapper, addendum of 26 November 2026), GitHub issue #1, `CHANGELOG.md`
 
 ## 1. Context
 
 Until now Smith had one installation, the reference host. ADR-0040 D4 could therefore say "no migration": the operator removed the old installation with the build that made it and installed again.
 
-That ends with the first public version. It is 0.2.0 (ADR-0042 section 7, question 1: `v0.2.0-rc.1` in the present repository, the public tag in the new one after issue #24). From then on other people have installations with sandboxes in them, and the 0.x period exists so that they test several versions in a row. The same period is also the last chance to change paths, configuration keys and the CLI surface before 1.0 fixes them. The two pull against each other, and without a rule each release would decide again how much an upgrade may cost its testers.
+That ends with the first public version. It is 0.2.0 (ADR-0042 section 7, question 1: `v0.2.0-rc.1` in the present repository, the public tag in the new one). From then on other people have installations with sandboxes in them, and the 0.x period exists so that they test several versions in a row. The same period is also the last chance to change paths, configuration keys and the CLI surface before 1.0 fixes them. The two pull against each other, and without a rule each release would decide again how much an upgrade may cost its testers.
 
 What the code does today (checked on `main` on 26 November 2026):
 
 - **Registry.** `smithd` applies the pending migrations when it opens the registry (`internal/store`, 27 migrations, numbered consecutively). A registry whose schema is newer than the build is refused with a precondition error, so there is no way back through the daemon.
 - **Configuration.** `smith install` leaves an existing `/etc/smith/config.yaml` untouched and rewrites `config.reference.yaml` next to it. A key that was renamed is still read under its old spelling, and a key that was dropped is accepted and ignored; `smith doctor` reports both (`internal/config`: `LegacyKeysUsed`, `ObsoleteKeysUsed`). Refusing them would leave `smithd` in a restart loop after an upgrade.
 - **Host setup.** `smith install` applies its plan over an existing installation; `--reapply` repeats a reviewed plan that did not change.
-- **Sandboxes and images.** A sandbox keeps the image it was created with until `smith upgrade` moves it. Until then the new `smithd` talks to the helpers of an image an earlier version built. That boundary is real: the launch wrapper refuses a launch document with a field it does not know, so a new field would stop every agent in a sandbox that was not upgraded yet (met while fixing issue #55, ADR-0010 addendum of 26 November 2026).
+- **Sandboxes and images.** A sandbox keeps the image it was created with until `smith upgrade` moves it. Until then the new `smithd` talks to the helpers of an image an earlier version built. That boundary is real: the launch wrapper refuses a launch document with a field it does not know, so a new field would stop every agent in a sandbox that was not upgraded yet (met while fixing the launch environment, ADR-0010 addendum of 26 November 2026).
 - **Client and workstation.** A client device and a workstation can run different builds (ADR-0033). The control protocol carries a version number, 1 since the start, and a mismatch is refused.
 - **Uninstall.** An installation is removed by the build that is installed.
 
@@ -58,7 +58,7 @@ The launch document is the known place: it gets no new field while images of the
 
 ### D6. The upgrade is checked before a release
 
-From the release after 0.2.0 on, the checks before a tag include one upgrade on a clean machine: install the previous release, create a sandbox with an agent, install the new release over it, `smith upgrade --all`, and the agent resumes its conversation. The result is recorded with the release's install check (issue #16 and its successors).
+From the release after 0.2.0 on, the checks before a tag include one upgrade on a clean machine: install the previous release, create a sandbox with an agent, install the new release over it, `smith upgrade --all`, and the agent resumes its conversation. The result is recorded with the release's install check (issue #1 and its successors).
 
 For 1.0 that check is an automated test, and the upgrade from the last 0.x release to 1.0 is supported without a break.
 
