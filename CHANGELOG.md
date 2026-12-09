@@ -28,12 +28,12 @@ This section describes the first public version, 0.2.0; its release candidates (
 ### Known gaps
 
 - Releases are not signed (ADR-0042 D5): `SHA256SUMS` tells a damaged download from a whole one and does not prove who published it.
-- One host, Linux on x86-64. The reference host runs Arch Linux; an install on clean machines of the other supported distributions has not been tested (issue #16). The native packages of ADR-0017 are not built by a release.
+- One host, Linux on x86-64. The reference host runs Arch Linux; an install on clean machines of the other supported distributions has not been tested (issue #1). The native packages of ADR-0017 are not built by a release.
 - An upgrade from one 0.x version to the next keeps what ADR-0043 names, and a 0.x version may break it; a break is announced under "Upgrade notes" at the top of that version's section here.
-- A signed commit shows as "Verified" on the forge when the key is on the account and the committer email is one of the account's. That was not checked against a real account yet (issue #49).
-- The macOS client compiles and was never run on a Mac (issue #40). The desktop application was run on Linux only; it compiles for macOS and Windows.
-- Codex still has checks open on a real host (CDX10 to CDX12, issue #51), and so have two acceptance IDs of the claude.ai login (ACC05 and ACC07, issue #46).
-- `docs/observations/acceptance.md` says, ID by ID, what is verified. Some IDs have no result yet (issue #52), and ten findings of the host passes are open (issue #53).
+- A signed commit shows as "Verified" on the forge when the key is on the account and the committer email is one of the account's. That was not checked against a real account yet (issue #13).
+- The macOS client compiles and was never run on a Mac (issue #7). The desktop application was run on Linux only; it compiles for macOS and Windows.
+- Codex still has checks open on a real host (CDX10 to CDX12, issue #15), and so have two acceptance IDs of the claude.ai login (ACC05 and ACC07, issue #11).
+- `docs/observations/acceptance.md` says, ID by ID, what is verified. Some IDs have no result yet (issue #16), and ten findings of the host passes are open (issue #17).
 
 ## [0.1.0] - 2026-09-11
 

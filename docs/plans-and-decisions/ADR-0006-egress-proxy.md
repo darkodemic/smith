@@ -109,7 +109,7 @@ Since ADR-0025 D10 and ADR-0026 D6 and D7 the proxy also answers three reserved 
 
 ## Addendum, 23 November 2026 (reading the audit log: `smith egress log`)
 
-R6 gave every session a token so that the audit log names who asked. Until now nothing read that log for the operator: the file was `0600 smith-egress` in a directory of the proxy's own group, and after an agent failed on a host that is not on the allowlist the operator had the agent's error text or `sudo grep`. `smith egress log NAME` shows the records of one sandbox, and an explicit `smith inspect` notes refusals since the runtime started (GitHub issue #37).
+R6 gave every session a token so that the audit log names who asked. Until now nothing read that log for the operator: the file was `0600 smith-egress` in a directory of the proxy's own group, and after an agent failed on a host that is not on the allowlist the operator had the agent's error text or `sudo grep`. `smith egress log NAME` shows the records of one sandbox, and an explicit `smith inspect` notes refusals since the runtime started.
 
 The question was how smithd, which runs as `smith-runtime` with the group `smith-control`, gets to a file the proxy account writes. Three ways were weighed, and the operator chose the first on 23 November 2026:
 

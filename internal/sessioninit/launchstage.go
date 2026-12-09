@@ -366,7 +366,7 @@ func ReadLaunch(id string) (*LaunchRequest, error) {
 // environment inventory (authenv): the pane shell reads its rc file from a
 // home the sandbox user can write, so anything running in the sandbox could
 // otherwise name another credential, provider, base URL, proxy or CA for
-// the next launch and override the route the operator chose (issue #55).
+// the next launch and override the route the operator chose (C37).
 // Those variables reach the agent from the staged launch only; everything
 // else the wrapper inherited passes.
 func LaunchEnviron(inherited []string, staged map[string]string) []string {

@@ -19,7 +19,7 @@ On 29 October 2026 the operator asked what working from a Mac against smithd on 
 
 On a device without smithd (a Mac, or a laptop with a copied binary) every command without `--remote` fails with `smithd control socket not found`. There the flag does not choose between two hosts, it is a required prefix of every command, and the `Next` hints that commands print (`smith attach 2`, `smith fetch 1`) do not work without it. On the reference host itself the flag stays a rarely used choice.
 
-A Mac as a client also depends on a darwin build of the client, which does not pass today (`GOOS=darwin go build ./cmd/smith`, 29 October 2026: `internal/control/peercred_linux.go` has no darwin counterpart even though the client uses only the protocol and `Dial`; `internal/agentsetup/collect/collect.go:453` reads `Stat_t.Ctim`, which is `Ctimespec` on darwin). That is separate work, without a ticket; this decision does not depend on it and also applies on a Linux laptop. Since 23 November 2026 the client builds for `darwin/arm64` and `darwin/amd64` (`task client-darwin`, a CI step keeps it so, ADR-0039 D2): the peer credentials, the file change time and the vsock sockets are split per system. What a Mac as a client still needs is in GitHub issue #40: which commands a darwin client offers and which it refuses, release binaries, a runbook and a real pass from a Mac.
+A Mac as a client also depends on a darwin build of the client, which does not pass today (`GOOS=darwin go build ./cmd/smith`, 29 October 2026: `internal/control/peercred_linux.go` has no darwin counterpart even though the client uses only the protocol and `Dial`; `internal/agentsetup/collect/collect.go:453` reads `Stat_t.Ctim`, which is `Ctimespec` on darwin). That is separate work, without a ticket; this decision does not depend on it and also applies on a Linux laptop. Since 23 November 2026 the client builds for `darwin/arm64` and `darwin/amd64` (`task client-darwin`, a CI step keeps it so, ADR-0039 D2): the peer credentials, the file change time and the vsock sockets are split per system. What a Mac as a client still needs is in GitHub issue #7: which commands a darwin client offers and which it refuses, release binaries, a runbook and a real pass from a Mac.
 
 ### How the tools the operator already uses do it
 
@@ -109,7 +109,7 @@ The field is optional, `schema_version` stays 1, a file without the field is rea
 
 ## 5. Out of scope
 
-- Darwin build of the `smith` client (`peercred_linux.go`, `collect.go`, target in `Taskfile.yml`); a Mac as a client needs it. The build itself passes since 23 November 2026 (`task client-darwin`); the rest is GitHub issue #40.
+- Darwin build of the `smith` client (`peercred_linux.go`, `collect.go`, target in `Taskfile.yml`); a Mac as a client needs it. The build itself passes since 23 November 2026 (`task client-darwin`); the rest is GitHub issue #7.
 - The first pass of the remote path from a real second device (quickstart §11 says it has so far been checked only against a test sshd instance).
 - `access key add` over a remote (A37 stays).
 - Several remotes in one command; TUI (ADR-0031).

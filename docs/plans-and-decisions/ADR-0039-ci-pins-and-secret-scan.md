@@ -1,10 +1,10 @@
 # ADR-0039: CI pinned and hardened: tool versions from `mise.toml`, actions by commit SHA, Dependabot, a gitleaks scan, the same commands as the git hooks
 
-Status: PROPOSED (21 November 2026); implemented, checked locally (section 3) and passing on GitHub since 21 November 2026, awaiting the operator's review; D5 amended on 27 November 2026 (CI scans the history of the checked-out commit, see Amendments) | Date: 21 November 2026 | Related: GitHub issue #23, ADR-0036 (git hooks, `lefthook.yml`), ADR-0023 (go-task, `Taskfile.yml`), ADR-0017 D8 (packages in CI, not started), `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.gitleaks.toml`, `mise.toml`
+Status: PROPOSED (21 November 2026); implemented, checked locally (section 3) and passing on GitHub since 21 November 2026, awaiting the operator's review; D5 amended on 27 November 2026 (CI scans the history of the checked-out commit, see Amendments) | Date: 21 November 2026 | Related: ADR-0036 (git hooks, `lefthook.yml`), ADR-0023 (go-task, `Taskfile.yml`), ADR-0017 D8 (packages in CI, not started), `.github/workflows/ci.yml`, `.github/dependabot.yml`, `.gitleaks.toml`, `mise.toml`
 
 ## 1. Context
 
-Smith pins every component of the sandbox image by SHA-256 (`images/versions.lock.yaml`), but its own CI did not hold itself to that rule (issue #23).
+Smith pins every component of the sandbox image by SHA-256 (`images/versions.lock.yaml`), but its own CI did not hold itself to that rule.
 
 Facts (checked on 21 November 2026):
 
@@ -42,7 +42,7 @@ A `tools` step follows the install. For each of the five it compares `command -v
 
 The steps run in that order, the quick ones first, and stop at the first failure. CI is then a full backstop: whatever a skipped hook let through fails there.
 
-`client-darwin` (23 November 2026, GitHub issue #40) cross-compiles `cmd/smith` for `darwin/arm64` and `darwin/amd64` and runs `go vet` with the same target. The `smith` client shares packages with the daemon, and a Linux-only call in one of them breaks the macOS client without any Linux check noticing; that is how the build stood broken from 29 October 2026 (ADR-0033 section 2). The step builds only, it runs and publishes nothing. It has no hook: a commit would pay two more compilations for a failure that is rare and that CI names clearly.
+`client-darwin` (23 November 2026, GitHub issue #7) cross-compiles `cmd/smith` for `darwin/arm64` and `darwin/amd64` and runs `go vet` with the same target. The `smith` client shares packages with the daemon, and a Linux-only call in one of them breaks the macOS client without any Linux check noticing; that is how the build stood broken from 29 October 2026 (ADR-0033 section 2). The step builds only, it runs and publishes nothing. It has no hook: a commit would pay two more compilations for a failure that is rare and that CI names clearly.
 
 ### D3. Every action by full commit SHA
 

@@ -111,7 +111,7 @@ func TestIntegrationVMHerdrCoreAgentThroughTheDaemon(t *testing.T) {
 		t.Fatalf("terminal primary = %s pid %d foreground %s, handle %+v", state, pid, argv0, handle)
 	}
 	// The agent has the session's proxy. The launch wrapper takes the proxy
-	// variables from the staged launch only (issue #55), and in a guest the
+	// variables from the staged launch only (C37), and in a guest the
 	// root stage step reads them from the session document of the seed,
 	// because its own login is not the session's.
 	if out, code := h.exec(started, "sh", "-c", `test -n "$HTTPS_PROXY" && tr '\0' '\n' < /proc/`+strconv.Itoa(handle.PID)+`/environ | grep -cxF "HTTPS_PROXY=$HTTPS_PROXY"`); code != 0 || strings.TrimSpace(out) != "1" {

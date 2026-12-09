@@ -63,7 +63,7 @@ func (h *egressHarness) at(offset time.Duration) string {
 
 // TestEgressLogShowsRequestsAndRefusals covers the command end to end over
 // the control channel: after an agent hit a host that is not allowed, one
-// command names the host, the port and the reason (issue #37).
+// command names the host, the port and the reason.
 func TestEgressLogShowsRequestsAndRefusals(t *testing.T) {
 	h := newEgressHarness(t)
 	h.write(

@@ -182,8 +182,9 @@ func TestRefreshCleanUpRunsAfterTheAnswer(t *testing.T) {
 	}
 }
 
-// TestToolsOnlyRefreshNeedsTheVMBackend covers issue #67: the refresh that
-// builds only the tools generation is refused while the VM backend is off,
+// TestToolsOnlyRefreshNeedsTheVMBackend covers ADR-0037 D7 (addendum of
+// 26 November 2026): the refresh that builds only the tools generation is
+// refused while the VM backend is off,
 // before it touches the image or the refresh record, and --check wins over
 // it.
 func TestToolsOnlyRefreshNeedsTheVMBackend(t *testing.T) {

@@ -2,7 +2,7 @@
 
 - **Status:** APPROVED (26 November 2026: the operator read ADR-0041, agreed the frontend stack and said "you can write it down and start"). Slice S, the spike, is done for Linux (`docs/observations/desktop-spike.md`). The same night the operator lifted the wait for the public release (P1, amended) and asked for the whole implementation in one pull request, with a review by a subagent between the slices. Section 9 says which slices are done: all of them as far as a Linux machine goes; the Windows and macOS runs of D6 and D7 need the machines.
 - **Date:** 26 November 2026
-- **Related:** ADR-0041 (desktop application: technology and architecture), ADR-0031 (TUI, postponed; would use the same client core), ADR-0033 (remotes), ADR-0030 D4 (`--non-interactive`: every flow has a form without questions), ADR-0020 §9 (the UI event stream), ADR-0017 (packaging), ADR-0036 (git hooks), ADR-0039 (CI pins), GitHub issues #24 (public repository), #40 (Darwin client), #15 (release pipeline)
+- **Related:** ADR-0041 (desktop application: technology and architecture), ADR-0031 (TUI, postponed; would use the same client core), ADR-0033 (remotes), ADR-0030 D4 (`--non-interactive`: every flow has a form without questions), ADR-0020 §9 (the UI event stream), ADR-0017 (packaging), ADR-0036 (git hooks), ADR-0039 (CI pins), the move to the public repository, GitHub issue #7 (Darwin client), the release pipeline (ADR-0042)
 
 This plan refines ADR-0041 and does not change it. It says in what order the work goes, where the code lives, what each slice delivers and how it is checked. The facts about the code are from `origin/main` on 26 November 2026.
 
@@ -29,7 +29,7 @@ The safety net exists: `cmd/smith` has command-level tests that run each command
 
 ## 2. Plan decisions
 
-**P1. The spike runs first; the rest follows in one pull request.** The spike is a throwaway worktree that touches nothing on `main`, and its result could have overturned the shell choice. Only its observation document is merged. The first form of this decision made everything after the spike wait for the public release (issue #24). The operator lifted that on 26 November 2026, after the spike passed: "continue the desktop implementation to the end, with reviews by a subagent between every iteration, and make one pull request with the whole work at the end; commit freely while you work". So the slices of section 4 are commits of one branch (`feat/desktop-app`) and one pull request, not a pull request each, and each slice is reviewed by a subagent before the next one starts. One thing stays open from the first form: issue #24 still has "check the module path", and the desktop module path derives from it; a change of the root module path renames `desktop/go.mod` with it.
+**P1. The spike runs first; the rest follows in one pull request.** The spike is a throwaway worktree that touches nothing on `main`, and its result could have overturned the shell choice. Only its observation document is merged. The first form of this decision made everything after the spike wait for the public release. The operator lifted that on 26 November 2026, after the spike passed: "continue the desktop implementation to the end, with reviews by a subagent between every iteration, and make one pull request with the whole work at the end; commit freely while you work". So the slices of section 4 are commits of one branch (`feat/desktop-app`) and one pull request, not a pull request each, and each slice is reviewed by a subagent before the next one starts. One thing stays open from the first form: the issue of the move to the public repository still had "check the module path", and the desktop module path derives from it; a change of the root module path renames `desktop/go.mod` with it.
 
 **P2. The client core is the non-interactive form of each flow.** ADR-0030 D4 already guarantees that every command works without questions when its input is complete. `internal/client` holds exactly that form: a function takes a struct with the complete input and a reporter, and returns a typed result or an `ops.Error`. Questions stay in `cmd/smith` (ask, then call the core); the desktop application collects the same input in a form. The core never prompts and never writes to a stream.
 
@@ -95,7 +95,7 @@ Each slice is one or more commits of the one pull request (P1), reviewed by a su
 | **C8. Create and `up`** | create and `up` with a repository or a local folder in the core | as C1 |
 | **D4. Create a sandbox** | the create form | DSK15 |
 | **D5. Package** | a third nfpm package `smith-desktop` (ADR-0017 D9), desktop entry, icon | DSK16; install and removal on the reference host |
-| **D6. macOS, D7. Windows** | builds, signing, a pass as a client of a remote | DSK17, DSK18; D6 needs issue #40 closed, D7 needs the Windows build of the client packages, which is its own slice before it |
+| **D6. macOS, D7. Windows** | builds, signing, a pass as a client of a remote | DSK17, DSK18; D6 needs issue #7 closed, D7 needs the Windows build of the client packages, which is its own slice before it |
 
 Order: S, then C0, C1, C2, D1, C3, D2, C4 to C7 with D3 interleaved per screen, C8, D4, D5, D6, D7.
 
