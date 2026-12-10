@@ -104,14 +104,14 @@ components:
     # of the image. The release build records the tree they came from and the
     # SHA-256 of each static binary; smith-imagebuild refuses a helper whose hash
     # differs unless --allow-unpinned-helpers marks the image as a development build.
-    version: "v0.1.0-357-gda3a417"
-    source: built from this repository at commit da3a417 with `task image-helpers` (CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w", linux/amd64)
-    pinned_on: 2026-11-26
+    version: "db5d28c"
+    source: built from this repository at commit db5d28c with `task image-helpers` (CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w", linux/amd64)
+    pinned_on: 2026-12-09
     binaries:
       smith-connect: 55ee4c97799296ab7d6751b56a9c87e17d53123e913c666324688533bc6ca0bd
-      smith-fake-agent: 35e6bdc4008ac1436c55fb4b57238f91fa20b080a265a114de8e12336d7e0966
+      smith-fake-agent: a1a6c7247c5669a799a0d4db29dad509f91dfcddfd92a08efa92334ea645d0c8
       smith-git-credential: 6b2b7b1cd7d63d6e495b41f489275403afb8d78d26fed15e2380f0a806172878
-      smith-session-init: 96309c9daf003afd583f576ea60d7741e85d2f5e5bb747b92c5109337982b562
+      smith-session-init: 52cb599ded1482ed3ce3f5ea85409b5bc02a7830efca7cfef81583c19d34cf3b
   mise:
     version: 2026.9.1
     source: official GitHub release jdx/mise, checksum from SHASUMS256.txt (also signed with minisign)
