@@ -32,7 +32,7 @@ All checks were read-only except the three listed changes that the operator appr
 
 | Tool | Version / path |
 | --- | --- |
-| Go | 1.27.4 (mise) |
+| Go | 1.27.5 (mise) |
 | golangci-lint | 2.14.0 (mise) |
 | go-task | 3.54.0 (mise), command `task` |
 | VS Code | `/usr/bin/code` |
