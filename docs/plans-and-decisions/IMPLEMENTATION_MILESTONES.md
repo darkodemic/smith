@@ -60,9 +60,9 @@ Entries before 8 September 2026 used the word session for what ADR-0015 calls a 
 | M12 | Packaging and distribution | ADR-0017 | M12.1 and M12.2 delivered, the rest paused (section 6) |
 | M12.1 | Pre-packaging: `internal/paths` through `-ldflags`, package mode, the split of the unit templates into a static part and a host drop-in, `smith-imagebuild` without the source tree, new `doctor` checks | ADR-0017 D1, D2, D5 | checkpoint 64 |
 | M12.2 | nfpm recipes for the packages `smith` and `smith-host`, three rpm outputs, five dependency families in `deps.go`, `doctor` checks for package mode | ADR-0017 D7, D9, D10 | checkpoint 65 |
-| M12.3 | Verification: CI builds the packages and runs the package linters, a manual pass per tier 1 distribution, the acceptance series P01 to P08 | ADR-0017 D7, D8 | not done |
-| M12.4 | Release channel: the project GPG key, signed artifacts, `SHA256SUMS.asc`, a GitHub Release from the tag, `CHANGELOG.md` per tag | ADR-0017 D4, D6 | not done |
-| M12.5 | Own package repositories | ADR-0017 D4, a separate decision around v1 | not done |
+| M12.3 | Verification: CI builds the packages and runs the package linters, a manual pass per tier 1 distribution on virtual machines, the acceptance series P01 to P08 | ADR-0017 D7, D8, addendum of 19 December 2026 | not done |
+| M12.4 | Release channel: the packages in the GitHub Release of a tag, with a build attestation for every file (no project GPG key and no `SHA256SUMS.asc` since 19 December 2026) | ADR-0017 D4, D6, addendum of 19 December 2026; ADR-0042 | not done; the Release from a tag and the changelog per tag exist since ADR-0042 |
+| M12.5 | Hosted build services added one at a time (Open Build Service, Copr, Launchpad PPA, the AUR); own repositories are no longer the expected step | ADR-0017 D4, addendum of 19 December 2026 | not done |
 | M13 | Project context, `smith up` and a shorter setup | ADR-0018 | checkpoint 67 |
 | M13a | Project context and the daily flow: `smith project use`, per-project defaults, the name `<project>-<n>`, `smith up`, `smith init`, commands without a name or with a number, `smith list` with a filter, `attach` resumes a stopped sandbox | ADR-0018 D1 to D7 | checkpoint 67 |
 | M13b | Setup and accounts: `setup --client` offers key registration, one `smith setup` as the operator with `sudo` only for the host, `auth add --set-default` | ADR-0018 D8 to D10 | checkpoint 67 |

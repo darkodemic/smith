@@ -106,7 +106,9 @@ version that sorts after the release in every format and before the next patch
 release (`X.Y.Z+dev.N.gHASH` deb, `X.Y.Z^dev.N.gHASH` rpm, `X.Y.Z.dev.N.gHASH`
 Arch, plus `.dirty` for a dirty tree); a dirty tree at a release tag is
 refused, and `task packages RELEASE=1` refuses anything but a clean exact tag.
-Signing (D6) is wired but off: `SMITH_GPG_KEY_FILE` empty means unsigned.
+Signing (D6) is wired but off: `SMITH_GPG_KEY_FILE` empty means unsigned. It stays off:
+the provenance of a release is a build attestation, not a GPG signature (ADR-0017,
+addendum of 19 December 2026).
 
 ## The smith-desktop package (ADR-0041)
 
