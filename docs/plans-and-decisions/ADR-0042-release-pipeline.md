@@ -1,6 +1,6 @@
 # ADR-0042: Release pipeline, minimal form: a tag publishes a tarball with checksums, the image helpers are pinned
 
-Status: PROPOSED (26 November 2026); the operator answered the three questions of section 7 the same day; slices 1 and 2 are implemented (the tarball and its tasks, the release workflow); slice 3 has the helper pins in the lock and the release install in the README and the quickstart, and the first tag `v0.2.0-rc.1` follows its merge; since 9 December 2026 a failed tag stays and the next attempt takes the next version number (D4) | Date: 26 November 2026 | Related: ADR-0017 (packaging and distribution: D4 release channel, D5 image helpers, D6 signing), ADR-0039 (CI, actions by commit SHA), ADR-0013 (image inputs), ADR-0027 (component pins), `images/versions.lock.yaml`, `Taskfile.yml`, `cmd/smith-imagebuild`, `.github/workflows/ci.yml`
+Status: PROPOSED (26 November 2026); the operator answered the three questions of section 7 the same day; slices 1 and 2 are implemented (the tarball and its tasks, the release workflow); slice 3 has the helper pins in the lock and the release install in the README and the quickstart, and the first tag `v0.2.0-rc.1` follows its merge; since 9 December 2026 a failed tag stays and the next attempt takes the next version number (D4); 19 December 2026: the question D5 left open is decided in ADR-0017, provenance is a build attestation (note under D5) | Date: 26 November 2026 | Related: ADR-0017 (packaging and distribution: D4 release channel, D5 image helpers, D6 signing), ADR-0039 (CI, actions by commit SHA), ADR-0013 (image inputs), ADR-0027 (component pins), `images/versions.lock.yaml`, `Taskfile.yml`, `cmd/smith-imagebuild`, `.github/workflows/ci.yml`
 
 ## 1. Context
 
@@ -93,6 +93,8 @@ flowchart TD
 ### D5. Checksums only; signing and attestation stay open
 
 `SHA256SUMS` lies next to the tarball on the same Release. It tells a damaged or cut-off download from a whole one. It does not protect against a replaced Release, because whoever can replace the tarball can replace the sums. The README says so in the install section. Whether provenance becomes the GPG key of ADR-0017 D6 or a build attestation is decided when packages are taken up again; this ADR does not close D6.
+
+Decided on 19 December 2026 (operator; ADR-0017, addendum of that day): provenance is a build attestation, and no project GPG key is made. The workflow does not generate one yet; the step is added with the packages, and where it runs is an amendment of D4 in that pull request. Until then a Release has the attestation GitHub makes for an immutable release (`gh release verify TAG`), and `SHA256SUMS`.
 
 ### D6. Documentation
 

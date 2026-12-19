@@ -1,6 +1,6 @@
 # ADR-0017: Packaging and distribution of Smith for Linux distributions
 
-Status: **ADOPTED, D1 to D10** (operator, 22 September 2026); M12.1 and M12.2 are implemented (both install modes, the nfpm recipes), packaging is paused since 23 September 2026 and M12.3 to M12.5 (CI linters, the manual passes P01 to P08, the release channel and its key) have not started; extended on 22 October 2026: the tarball install also sets up shell completion, and `install --client` offers it with consent; D5 extended on 22 October 2026 (from the source tree `smith-imagebuild` compiles the image helpers on every build, T-0004); D6 amended on 21 November 2026: `docs/RELEASE_NOTES.md` is removed, the place of the key ID is open until the release pipeline is decided (addendum at the end); 26 November 2026: the first step of D4 is the tarball alone, built and published by the release pipeline of ADR-0042 (addendum at the end) | Date: 22 September 2026 | Relates to ADR-0004 (delivery and provenance), ADR-0013 (setup installs the lock, `smith image import`), ADR-0014 (uninstall), the packaging review of 8 September 2026 (a working record that is not in this repository), handover chapters 6, 6.2 and 24, `packaging/README.md`
+Status: **ADOPTED, D1 to D10** (operator, 22 September 2026); M12.1 and M12.2 are implemented (both install modes, the nfpm recipes), packaging is paused since 23 September 2026 and M12.3 to M12.5 (CI linters, the manual passes P01 to P08, the release channel and its key) have not started; extended on 22 October 2026: the tarball install also sets up shell completion, and `install --client` offers it with consent; D5 extended on 22 October 2026 (from the source tree `smith-imagebuild` compiles the image helpers on every build, T-0004); D6 amended on 21 November 2026: `docs/RELEASE_NOTES.md` is removed, the place of the key ID is open until the release pipeline is decided (addendum at the end); 26 November 2026: the first step of D4 is the tarball alone, built and published by the release pipeline of ADR-0042 (addendum at the end); 19 December 2026: after GitHub Releases the channel grows by hosted build services, one at a time (D4), the provenance of a release is a build attestation and no project GPG key is made (D6), and the manual tier 1 passes run on virtual machines (D7, D8) (addendum at the end) | Date: 22 September 2026 | Relates to ADR-0004 (delivery and provenance), ADR-0013 (setup installs the lock, `smith image import`), ADR-0014 (uninstall), the packaging review of 8 September 2026 (a working record that is not in this repository), handover chapters 6, 6.2 and 24, `packaging/README.md`
 
 ## Context
 
@@ -244,3 +244,67 @@ D4 names the content of a GitHub Release as a tarball, the three package formats
 - **D5.** The tarball carries the precompiled image helpers too, under `bin/linux-amd64/`, and `smith-imagebuild` uses them as they are in a tree without `go.mod`. The sentence of D5 that a release has exactly the binaries it pins holds for the tarball: the helper pins are recorded in the pull request that prepares a release and verified when the tag is built (ADR-0042 D3). That was listed above as part of M12.4.
 - **D6.** Still open. A Release of ADR-0042 has checksums and no signature; whether provenance becomes the project GPG key or a build attestation is decided with the packages.
 - **D8.** The package linters in CI are not part of ADR-0042.
+
+## Addendum, 19 December 2026 (channel order, build attestation instead of a GPG key, tier 1 passes on virtual machines)
+
+Packaging is still paused: M12.3 to M12.5 have not started. Before it is taken up again the operator decided three questions this document left open (18 and 19 December 2026).
+
+### D4: GitHub Releases now, hosted build services after it, one at a time
+
+Operator, 18 December 2026: for now the channel is GitHub Releases alone, as D4 says. After that the hosted services are added in turn: Open Build Service, Fedora Copr, Launchpad PPA, the AUR and others. Which one comes first is decided when the first one is taken up. Own apt, dnf or pacman repositories are no longer the expected next step of M12.5.
+
+What that asks later, from the official documentation as far as it could be read on 19 December 2026:
+
+- **Open Build Service builds from a recipe and sources, not from our packages.** The OBS user guide (chapter "Supported Formats") names a spec file for rpm, `debian.control`, `debian.rules` and a `.dsc` for deb, and a `PKGBUILD` for Arch. Its chapter on source services says of the workers of `build.opensuse.org` that external network access "is not available if the build workers are running in secure mode (as is always the case at https://build.opensuse.org)". A build there therefore needs a native recipe and sources that build without the network, which for Smith means the Go modules travel with the sources. The guide has a chapter "Publishing Upstream Binaries" that was not read; whether it offers a way around a recipe is open.
+- **D3 stands for the artifacts of a GitHub Release.** They stay the nfpm packages. A native recipe is written per service when that service is taken up, not before.
+- **Fedora Copr and Launchpad PPA are still unconfirmed**, as on 22 September: the Copr documentation answered 404 and a bot check, and the Launchpad PPA pages now redirect to a host that asks for a login. What they build from, whether their builders reach the network and who signs is checked from their documentation before either is promised.
+- **The AUR** needs a `PKGBUILD` and nothing else from this project (D4, the Arch paragraph).
+- **Who signs in a hosted service** was not found. The OBS guide says only that after a build "the resulting files may get signed".
+
+### D6: the provenance of a release is a build attestation; no project GPG key
+
+Operator, 19 December 2026: build attestation. D6 as written (one project GPG key, nfpm signatures, `SHA256SUMS.asc`) is replaced. This closes the question the addenda of 21 and 26 November left open, and the one ADR-0042 D5 left open.
+
+Why:
+
+- **No secret to keep.** A GPG key has to be created, guarded, renewed, and either handed to the workflow as a repository secret, which ADR-0042 D4 rules out, or used by hand after the workflow, outside its gates. An attestation is signed with a short-lived certificate that GitHub issues to the workflow run.
+- **It says more.** A GPG signature says that a holder of the key signed the file. An attestation binds the file to the repository, the workflow, the commit and the tag.
+- **It closes the gap of ADR-0042 D5.** Whoever can replace the tarball of a Release can replace the `SHA256SUMS` next to it; the attestation is not a file of the Release.
+- **Half of it exists.** Immutable releases are on in the public repository, and GitHub attests the content of every Release by itself: `gh release verify v0.2.0-rc.2` passed on 18 December 2026 and listed the tag's commit and the SHA-256 of both assets.
+
+What is added, in the pull request that brings the packages into the release workflow (M12.4):
+
+- A build provenance attestation for every file of a Release: the tarball, the packages and `SHA256SUMS`. GitHub's documentation (read on 19 December 2026) gives the action `actions/attest`, the job permissions `id-token: write`, `attestations: write` and `contents: read`, and the input `subject-path`. The action is one of GitHub's own, which the repository's Actions settings allow; it is pinned by commit SHA like the others (ADR-0039).
+- Proposed place: the `publish` job, which checks nothing out and runs no code of the repository, so the two new permissions do not reach the build. That is an amendment of ADR-0042 D4 and is settled in that pull request.
+- The check an operator runs on a downloaded file is `gh attestation verify FILE -R darkodemic/smith`. Without the network it needs the bundle and the trusted root fetched beforehand (`gh attestation download`, `gh attestation trusted-root`, then `verify --bundle ... --custom-trusted-root ...`). README, the quickstart and the runbook for the install from a package describe it.
+
+Consequences:
+
+- `SHA256SUMS.asc` is not produced. `.deb` and `.rpm` are not signed by nfpm and `.pkg.tar.zst` gets no detached signature. The `SMITH_GPG_KEY_FILE` input of the recipes stays, empty; whether it is removed is decided with M12.4.
+- No package manager reads an attestation. Whether `apt`, `dnf`, `zypper` and `pacman -U` install an unsigned local package without an extra flag or a question was not checked; it is part of P01 on every tier 1 distribution, and the runbook says what was found.
+- The check needs `gh` and trust in GitHub and in the Sigstore instance it signs with.
+- A GPG key becomes a question again only if this project ever serves a repository of its own, whose metadata has to be signed.
+- M12.4 no longer waits for the operator's key.
+
+### D7, D8: the manual tier 1 passes run on virtual machines
+
+Operator, 19 December 2026: virtual machines. This answers the first entry of "Open" and replaces "nspawn is tried first" of D7. The passes for Ubuntu and Fedora run in QEMU/KVM guests on the reference host, each from the distribution's own image.
+
+Why not `systemd-nspawn --boot`: it boots the distribution's systemd on the kernel of the reference host, and D7 chose the two distributions for what their own kernel and defaults do.
+
+- The reference host has no AppArmor and no SELinux (checked on 19 December 2026: the active LSMs are `capability,landlock,lockdown,yama,bpf`, and `kernel.apparmor_restrict_unprivileged_userns` does not exist). The AppArmor restriction on user namespaces is the reason Ubuntu is in tier 1, and a container on this kernel cannot show it.
+- `firewalld` next to Smith's nftables table is the reason Fedora is in tier 1. In a container without a network namespace of its own it would act on the reference host's ruleset, where Smith is installed.
+- Rootless Docker in a container is a user namespace inside a user namespace, so a failure there could be the container's and not the distribution's.
+
+A pass in such a container would prove little, and a failure would have to be repeated on a real machine anyway. Issue #1 asks for clean VMs for the install from the tarball, and the reference host has QEMU since ADR-0037, so one set of guests serves both. Nested virtualization is on there (`kvm_intel` `nested=1`, checked the same day), which the VM backend item of the pass needs (addendum of 30 October). Neither way was tried yet. Evidence for P01 to P08 names the guest image it ran on.
+
+### State found on 18 December 2026
+
+`task packages` was run on `main` at `e952c6d`, in a worktree of its own:
+
+- It refuses the only tag there is: "git describe gave "v0.2.0-rc.2-27-ge952c6d", which is not vX.Y.Z or vX.Y.Z-N-gHASH (optionally -dirty); pre-release tags have no package version mapping yet" (`internal/packaging/version.go`). Either release candidates get a mapping per format, or no packages are built for them.
+- With a stand-in version without the `-rc` part all eight artifacts and `SHA256SUMS` are built, and the file lists and dependencies are the ones of D9 and D10.
+- The Arch recipe lists four `recommends` for the VM backend (addendum of 30 October); the `.PKGINFO` of the built `smith-host` package carries none of them.
+- D9 names a man page in the `smith` package. Nothing generates one.
+
+Not checked: the install of any package, the package linters (none is on the reference host), a second build for byte equality, the `smith-desktop` package.
