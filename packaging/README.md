@@ -104,7 +104,9 @@ every machine. The version comes from `git describe --tags --always --dirty`:
 an exact tag `vX.Y.Z` is release `X.Y.Z-1`; a later commit is a development
 version that sorts after the release in every format and before the next patch
 release (`X.Y.Z+dev.N.gHASH` deb, `X.Y.Z^dev.N.gHASH` rpm, `X.Y.Z.dev.N.gHASH`
-Arch, plus `.dirty` for a dirty tree); a dirty tree at a release tag is
+Arch, plus `.dirty` for a dirty tree); a release candidate tag `vX.Y.Z-rc.N`
+sorts before `X.Y.Z` (`X.Y.Z~rc.N` deb and rpm, `X.Y.Zrc.N` Arch), and a later
+commit takes the same development suffix after it; a dirty tree at a tag is
 refused, and `task packages RELEASE=1` refuses anything but a clean exact tag.
 Signing (D6) is wired but off: `SMITH_GPG_KEY_FILE` empty means unsigned. It stays off:
 the provenance of a release is a build attestation, not a GPG signature (ADR-0017,

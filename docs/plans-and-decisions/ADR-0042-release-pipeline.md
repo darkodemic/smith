@@ -1,6 +1,6 @@
 # ADR-0042: Release pipeline, minimal form: a tag publishes a tarball with checksums, the image helpers are pinned
 
-Status: PROPOSED (26 November 2026); the operator answered the three questions of section 7 the same day; slices 1 and 2 are implemented (the tarball and its tasks, the release workflow); slice 3 has the helper pins in the lock and the release install in the README and the quickstart, and the first tag `v0.2.0-rc.1` follows its merge; since 9 December 2026 a failed tag stays and the next attempt takes the next version number (D4); 19 December 2026: the question D5 left open is decided in ADR-0017, provenance is a build attestation (note under D5) | Date: 26 November 2026 | Related: ADR-0017 (packaging and distribution: D4 release channel, D5 image helpers, D6 signing), ADR-0039 (CI, actions by commit SHA), ADR-0013 (image inputs), ADR-0027 (component pins), `images/versions.lock.yaml`, `Taskfile.yml`, `cmd/smith-imagebuild`, `.github/workflows/ci.yml`
+Status: PROPOSED (26 November 2026); the operator answered the three questions of section 7 the same day; slices 1 and 2 are implemented (the tarball and its tasks, the release workflow); slice 3 has the helper pins in the lock and the release install in the README and the quickstart, and the first tag `v0.2.0-rc.1` follows its merge; since 9 December 2026 a failed tag stays and the next attempt takes the next version number (D4); 19 December 2026: the question D5 left open is decided in ADR-0017, provenance is a build attestation (note under D5); 20 December 2026: a tag with a leading zero in a number is refused (D1) | Date: 26 November 2026 | Related: ADR-0017 (packaging and distribution: D4 release channel, D5 image helpers, D6 signing), ADR-0039 (CI, actions by commit SHA), ADR-0013 (image inputs), ADR-0027 (component pins), `images/versions.lock.yaml`, `Taskfile.yml`, `cmd/smith-imagebuild`, `.github/workflows/ci.yml`
 
 ## 1. Context
 
@@ -22,7 +22,7 @@ Facts from the code (checked on `main` on 26 November 2026):
 
 ### D1. A release is a tag on `main` and two files
 
-A tag `vMAJOR.MINOR.PATCH`, or `vMAJOR.MINOR.PATCH-rc.N` for a release candidate, on a commit that is on `main`, produces a GitHub Release with:
+A tag `vMAJOR.MINOR.PATCH`, or `vMAJOR.MINOR.PATCH-rc.N` for a release candidate, on a commit that is on `main`, produces a GitHub Release with (since 20 December 2026 no number of the tag may have a leading zero and N counts from 1, because the package version is derived from the tag and package managers compare numbers; ADR-0017, addendum of that day):
 
 - `smith-<version>-linux-amd64.tar.gz`
 - `SHA256SUMS`

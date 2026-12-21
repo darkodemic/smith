@@ -40,7 +40,7 @@ func TestParseReleaseDescribe(t *testing.T) {
 				tc.in, v, v.IsRelease(), v.Prerelease(), tc.label, tc.release, tc.prerelease)
 		}
 	}
-	for _, in := range []string{"", "0.2.0", "v0.2", "v0.2.0-rc1", "v0.2.0-rc.0", "v0.2.0-beta.1", "release-1"} {
+	for _, in := range []string{"", "0.2.0", "v0.2", "v0.2.0-rc1", "v0.2.0-rc.0", "v0.2.0-rc.01", "v0.02.0", "v00.2.0", "v0.2.00-rc.1", "v0.2.0-beta.1", "release-1"} {
 		if v, err := ParseReleaseDescribe(in); err == nil {
 			t.Errorf("%q accepted as %+v", in, v)
 		}

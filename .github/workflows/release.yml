@@ -106,8 +106,8 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          if ! printf '%s\n' "$TAG" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?'; then
-            echo "::error::the tag $TAG is not vX.Y.Z or vX.Y.Z-rc.N"
+          if ! printf '%s\n' "$TAG" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?'; then
+            echo "::error::the tag $TAG is not vX.Y.Z or vX.Y.Z-rc.N (no number with a leading zero, N from 1)"
             exit 1
           fi
           describe="$(git describe --tags --always --dirty)"

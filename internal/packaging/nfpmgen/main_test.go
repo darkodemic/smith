@@ -25,6 +25,8 @@ func TestVersionSubcommand(t *testing.T) {
 		{"version", "-describe", "v0.1.0-dirty"},
 		{"version", "-describe", "0458e9d"},
 		{"version", "-describe", "v0.1.0-8-g0458e9d", "-release"},
+		{"version", "-describe", "v0.2.0-rc.2-3-gabc1234", "-release"},
+		{"version", "-describe", "v0.2.0-rc.01"},
 		{"package", "-describe", "v0.1.0", "-out", t.TempDir()},
 		{"unknown"},
 	} {
@@ -33,6 +35,11 @@ func TestVersionSubcommand(t *testing.T) {
 		if code := run(args, &out, &errOut); code == 0 {
 			t.Errorf("%v succeeded, stdout %q", args, out.String())
 		}
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{"version", "-describe", "v0.2.0-rc.2", "-release"}, &out, &errOut); code != 0 || !strings.HasPrefix(out.String(), "SMITH_VERSION_KIND=prerelease\n") || !strings.Contains(out.String(), "SMITH_DEB_VERSION=0.2.0~rc.2\n") || !strings.Contains(out.String(), "SMITH_ARCH_VERSION=0.2.0rc.2\n") {
+		t.Errorf("release candidate with -release: exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
 	out.Reset()
 	errOut.Reset()
