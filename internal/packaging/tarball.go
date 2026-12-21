@@ -35,10 +35,10 @@ const TarballImageBin = "bin/linux-amd64"
 const TarballPlatform = "linux-amd64"
 
 // ReleaseVersion is what `git describe --tags --always --dirty` says about
-// the tree a tarball is built from. Unlike Version it knows release
-// candidates (vX.Y.Z-rc.N), which have no mapping to the version fields of
-// the package formats and need none here: the tarball carries the describe
-// string as it is, without the leading v.
+// the tree a tarball is built from. Unlike Version it maps nothing to the
+// version fields of a package format: the tarball carries the describe
+// string as it is, without the leading v, and is also built where no tag is
+// reachable.
 type ReleaseVersion struct {
 	// Label is the describe string without the leading v: 0.2.0, 0.2.0-rc.1,
 	// 0.2.0-rc.1-4-gabc1234-dirty, or a bare commit hash when no tag is
@@ -52,7 +52,12 @@ type ReleaseVersion struct {
 	exact bool
 }
 
-var releaseDescribeRe = regexp.MustCompile(`^v(\d+\.\d+\.\d+)(?:-rc\.(\d+))?(?:-(\d+)-g([0-9a-f]+))?(-dirty)?$`)
+// releaseDescribeRe is the one definition of the tag forms, for the tarball
+// and for the packages (ParseDescribe). No number has a leading zero, as in
+// Semantic Versioning: v0.2.0-rc.01 would otherwise be a second tag with the
+// package version of v0.2.0-rc.1, and the package managers compare the
+// numbers, not the spelling.
+var releaseDescribeRe = regexp.MustCompile(`^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:-rc\.([1-9]\d*))?(?:-(\d+)-g([0-9a-f]+))?(-dirty)?$`)
 
 // ParseReleaseDescribe maps the output of `git describe --tags --always
 // --dirty`. Accepted: vX.Y.Z and vX.Y.Z-rc.N, each also with -N-gHASH and
@@ -65,7 +70,7 @@ func ParseReleaseDescribe(s string) (ReleaseVersion, error) {
 	}
 	m := releaseDescribeRe.FindStringSubmatch(s)
 	if m == nil {
-		return ReleaseVersion{}, fmt.Errorf("git describe gave %q, which is not vX.Y.Z or vX.Y.Z-rc.N (optionally with -N-gHASH and -dirty)", s)
+		return ReleaseVersion{}, fmt.Errorf("git describe gave %q, which is not vX.Y.Z or vX.Y.Z-rc.N (optionally with -N-gHASH and -dirty; no number with a leading zero, N from 1)", s)
 	}
 	v := ReleaseVersion{Label: strings.TrimPrefix(s, "v"), Base: m[1], exact: m[3] == "" && m[5] == ""}
 	if m[2] != "" {
