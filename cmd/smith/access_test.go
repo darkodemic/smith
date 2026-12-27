@@ -193,7 +193,7 @@ func newCLIHarnessWith(t *testing.T, tweak func(*config.Config, *daemon.Options)
 		}
 		if len(cmd.Argv) >= 5 && cmd.Stdin != nil {
 			data, _ := io.ReadAll(cmd.Stdin)
-			rt.State["fs:"+cmd.Argv[4]] = string(data)
+			rt.State.Set("fs:"+cmd.Argv[4], string(data))
 		}
 		return backend.ExecResult{}, nil
 	})

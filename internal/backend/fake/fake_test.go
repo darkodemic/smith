@@ -3,6 +3,8 @@ package fake
 import (
 	"context"
 	"errors"
+	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/darkodemic/smith/internal/backend"
@@ -149,4 +151,69 @@ func TestFailureInjectionAndRecording(t *testing.T) {
 	if len(b.Calls()) != 0 {
 		t.Fatal("ResetCalls")
 	}
+}
+
+// The daemon answers status and statistics requests while an operation runs
+// commands in the same runtime, so a handler may write State at any time.
+// The race detector makes this test fail when an access is not guarded.
+func TestHandlersRunBesideReadersAndTransitions(t *testing.T) {
+	ctx := context.Background()
+	b := New()
+	b.AddImage("img", "sha256:1")
+	b.Pausable = true
+	sp := spec("s1")
+	if err := b.EnsureVolumes(ctx, sp); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := b.Provision(ctx, sp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	b.Handle("/bin/write", func(_ context.Context, rt *Runtime, cmd backend.Command) (backend.ExecResult, error) {
+		rt.State.Set(cmd.Argv[1], "x")
+		return backend.ExecResult{}, nil
+	})
+	var wg sync.WaitGroup
+	repeat := func(step func(i int)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 200 {
+				step(i)
+			}
+		}()
+	}
+	// The runtime is paused some of the time, so a command may be refused.
+	exec := func(prefix string) func(int) {
+		return func(i int) {
+			_, err := b.Executor(ref).Exec(ctx, backend.Command{Argv: []string{"/bin/write", prefix + strconv.Itoa(i)}})
+			if err != nil && ops.CategoryOf(err) != ops.CategoryConflict {
+				t.Errorf("exec: %v", err)
+			}
+		}
+	}
+	repeat(exec("a"))
+	repeat(exec("b"))
+	repeat(func(int) {
+		if _, err := b.RuntimeStats(ctx, ref); err != nil {
+			t.Errorf("stats: %v", err)
+		}
+	})
+	repeat(func(int) {
+		if _, _, err := b.RuntimeLogs(ctx, ref, 0); err != nil {
+			t.Errorf("logs: %v", err)
+		}
+	})
+	repeat(func(int) {
+		if err := b.Pause(ctx, ref); err != nil {
+			t.Errorf("pause: %v", err)
+		}
+		if err := b.Unpause(ctx, ref); err != nil {
+			t.Errorf("unpause: %v", err)
+		}
+	})
+	wg.Wait()
 }

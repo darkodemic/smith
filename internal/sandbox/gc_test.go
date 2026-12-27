@@ -90,8 +90,8 @@ func TestLogsAreBoundedAndSanitized(t *testing.T) {
 	h.create("demo")
 	info := h.start("demo", false)
 	rt := h.be.Runtime(info.Run.RuntimeID)
-	rt.State["logs:stdout"] = "starting\x1b[31mred\x1b[0m token=sk-ant-oat01-ABCDEFGHIJKLMNOPQRSTUVWX\n"
-	rt.State["logs:stderr"] = "warning\n"
+	rt.State.Set("logs:stdout", "starting\x1b[31mred\x1b[0m token=sk-ant-oat01-ABCDEFGHIJKLMNOPQRSTUVWX\n")
+	rt.State.Set("logs:stderr", "warning\n")
 	out, errOut, err := h.svc.Logs(h.ctx, "demo", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func TestStatsShowsBudgetsAndSamplesOnlyRunningSandboxes(t *testing.T) {
 	h.start("stopped", false)
 	h.stop("stopped")
 	rt := h.be.Runtime(info.Run.RuntimeID)
-	rt.State["stats"] = backend.RuntimeStats{CPUPercent: 12.5, MemoryBytes: 512 << 20, Pids: 42}
+	rt.State.Set("stats", backend.RuntimeStats{CPUPercent: 12.5, MemoryBytes: 512 << 20, Pids: 42})
 
 	rows, err := h.svc.Stats(h.ctx)
 	if err != nil {

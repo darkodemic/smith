@@ -146,7 +146,7 @@ func fakeModesCall(rt *fake.Runtime, cmd backend.Command) bool {
 	if len(cmd.Argv) < 6 || cmd.Argv[2] != sandboxModesScript {
 		return false
 	}
-	rt.State["modes:"+cmd.Argv[4]] = cmd.Argv[5]
+	rt.State.Set("modes:"+cmd.Argv[4], cmd.Argv[5])
 	return true
 }
 

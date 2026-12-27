@@ -142,7 +142,7 @@ func (s *herdrSim) herdr(ctx context.Context, rt *fake.Runtime, cmd backend.Comm
 			return backend.ExecResult{ExitCode: 2, Stderr: []byte("pane command must not carry environment: " + line)}, nil
 		}
 		id := strings.SplitN(strings.TrimPrefix(line, "'"+SessionInitPath+"' agent launch --id '"), "'", 2)[0]
-		req, ok := rt.State["launch:"+id].(*sessioninit.LaunchRequest)
+		req, ok := rt.State.Get("launch:" + id).(*sessioninit.LaunchRequest)
 		if !ok {
 			s.exits[rt.Ref.ID+"/"+herdrtui.ExitFile(panes[argv[3]])] = "1\n"
 			return backend.ExecResult{}, nil
@@ -164,7 +164,7 @@ func (s *herdrSim) herdr(ctx context.Context, rt *fake.Runtime, cmd backend.Comm
 		s.h.pids++
 		s.runs++
 		pid := 4000 + s.h.pids
-		rt.State["agent:primary"] = &proc{pid: pid, running: true, argv: agentArgv}
+		rt.State.Set("agent:primary", &proc{pid: pid, running: true, argv: agentArgv})
 		s.fg[s.key(rt, argv[3])] = agentArgv[0]
 		s.pids[s.key(rt, argv[3])] = pid
 		return backend.ExecResult{}, nil
@@ -267,7 +267,7 @@ func TestInteractiveAgentRunsInHerdrPane(t *testing.T) {
 			}
 		}
 	}
-	if rt.State["launch:primary"] == nil {
+	if rt.State.Get("launch:primary") == nil {
 		t.Fatal("launch stage must survive the launch so the agent can be brought back from a shell")
 	}
 
@@ -277,7 +277,7 @@ func TestInteractiveAgentRunsInHerdrPane(t *testing.T) {
 		t.Fatalf("AgentStop: %v", err)
 	}
 	// Stopping the agent takes the staged credential with it.
-	if rt.State["launch:primary"] != nil {
+	if rt.State.Get("launch:primary") != nil {
 		t.Fatal("launch stage must be removed when the agent is stopped")
 	}
 	if stopped.Agent.ObservedAgentState != string(AgentStopped) || stopped.Access.State != string(AccessReady) || stopped.Sandbox.ObservedRuntimeState != string(RuntimeRunning) {

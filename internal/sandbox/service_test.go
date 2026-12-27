@@ -95,7 +95,7 @@ func hasFlag(argv []string, name string) bool {
 }
 
 func (h *harness) procOf(rt *fake.Runtime) *proc {
-	if p, ok := rt.State["agent:primary"].(*proc); ok {
+	if p, ok := rt.State.Get("agent:primary").(*proc); ok {
 		return p
 	}
 	return nil
@@ -120,7 +120,7 @@ func (h *harness) sandboxInit(ctx context.Context, rt *fake.Runtime, cmd backend
 			}
 		}
 		if argv[2] == "unstage" {
-			delete(rt.State, "launch:"+id)
+			rt.State.Delete("launch:" + id)
 			return backend.ExecResult{}, nil
 		}
 		doc, err := io.ReadAll(cmd.Stdin)
@@ -131,7 +131,7 @@ func (h *harness) sandboxInit(ctx context.Context, rt *fake.Runtime, cmd backend
 		if err := json.Unmarshal(doc, &req); err != nil || req.Validate() != nil {
 			return backend.ExecResult{ExitCode: 1, Stderr: []byte("bad launch document")}, nil
 		}
-		rt.State["launch:"+id] = &req
+		rt.State.Set("launch:"+id, &req)
 		return backend.ExecResult{}, nil
 	case "start":
 		if cmd.User == "root" {
@@ -156,7 +156,7 @@ func (h *harness) sandboxInit(ctx context.Context, rt *fake.Runtime, cmd backend
 		}
 		h.pids++
 		p := &proc{pid: 4000 + h.pids, running: true, argv: agentArgv}
-		rt.State["agent:primary"] = p
+		rt.State.Set("agent:primary", p)
 		if h.afterAgentStart != nil {
 			h.afterAgentStart(rt, p)
 		}
@@ -222,7 +222,7 @@ func (h *harness) fakeAgent(ctx context.Context, rt *fake.Runtime, cmd backend.C
 		// copies the file into its state; the simulation reads it from the
 		// runtime's simulated file system, where the sh helper put it.
 		if tf := flagValue(argv, "--task-file"); tf != "" {
-			content, ok := rt.State["fs:"+tf].(string)
+			content, ok := rt.State.Get("fs:" + tf).(string)
 			if !ok {
 				return backend.ExecResult{ExitCode: 8, Stderr: []byte("task file missing: " + tf)}, nil
 			}

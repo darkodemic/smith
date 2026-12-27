@@ -55,9 +55,9 @@ func newGitCredHarness(t *testing.T) *gitCredHarness {
 				if _, err := credfile.Parse(doc); err != nil {
 					return backend.ExecResult{ExitCode: 1, Stderr: []byte(err.Error())}, nil
 				}
-				rt.State["git-credential"] = string(doc)
+				rt.State.Set("git-credential", string(doc))
 			case "unstage":
-				delete(rt.State, "git-credential")
+				rt.State.Delete("git-credential")
 			}
 			return backend.ExecResult{}, nil
 		}
@@ -83,9 +83,9 @@ func newGitCredHarness(t *testing.T) *gitCredHarness {
 				for _, k := range keys {
 					staged[k.Host] = k.PrivateKey
 				}
-				rt.State["git-signing"] = staged
+				rt.State.Set("git-signing", staged)
 			case "unstage":
-				delete(rt.State, "git-signing")
+				rt.State.Delete("git-signing")
 			}
 			return backend.ExecResult{}, nil
 		}
@@ -98,7 +98,7 @@ func newGitCredHarness(t *testing.T) *gitCredHarness {
 		// sandboxFilesReadable: /bin/sh -c '[ -r "$1" ] && [ -r "$2" ]' sh
 		// KEY CONFIG, asked for a staged signing key and its configuration.
 		if len(cmd.Argv) == 6 && strings.HasPrefix(cmd.Argv[2], "[ -r ") {
-			staged, _ := rt.State["git-signing"].(map[string]string)
+			staged, _ := rt.State.Get("git-signing").(map[string]string)
 			for host := range staged {
 				if cmd.Argv[4] == keydoc.Path(host) && cmd.Argv[5] == keydoc.ConfigPath(host) && cmd.User == "dev" {
 					return backend.ExecResult{}, nil
@@ -110,7 +110,7 @@ func newGitCredHarness(t *testing.T) *gitCredHarness {
 		// stdin; writeSandboxFileIfAbsent first asks `[ -e TARGET ]`.
 		if len(cmd.Argv) >= 5 {
 			if strings.HasPrefix(cmd.Argv[2], "[ -e ") {
-				if _, ok := rt.State["file:"+cmd.Argv[4]]; ok {
+				if rt.State.Get("file:"+cmd.Argv[4]) != nil {
 					return backend.ExecResult{}, nil
 				}
 				return backend.ExecResult{ExitCode: 1}, nil
@@ -120,8 +120,8 @@ func newGitCredHarness(t *testing.T) *gitCredHarness {
 			if cmd.Stdin != nil {
 				content, _ = io.ReadAll(cmd.Stdin)
 			}
-			rt.State["file:"+cmd.Argv[4]] = string(content)
-			rt.State["file-user:"+cmd.Argv[4]] = cmd.User
+			rt.State.Set("file:"+cmd.Argv[4], string(content))
+			rt.State.Set("file-user:"+cmd.Argv[4], cmd.User)
 		}
 		return backend.ExecResult{}, nil
 	})
@@ -137,8 +137,8 @@ func (h *gitCredHarness) runtimeState(info *SandboxInfo, key string) (any, bool)
 	if rt == nil {
 		h.t.Fatalf("runtime %s missing", info.Run.RuntimeID)
 	}
-	v, ok := rt.State[key]
-	return v, ok
+	v := rt.State.Get(key)
+	return v, v != nil
 }
 
 func gitForgeSpec(expires time.Time, perms ...string) *auth.GitForgeSpec {

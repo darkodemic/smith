@@ -39,7 +39,38 @@ type Runtime struct {
 	Spec   backend.SandboxSpec
 	Status backend.RuntimeStatus
 	// State is scratch space for handlers, for example simulated processes.
-	State map[string]any
+	State State
+}
+
+// State is a key/value store with its own lock. Handlers run without the
+// backend's lock, while the backend and other handlers use the same runtime.
+type State struct {
+	mu     sync.Mutex
+	values map[string]any
+}
+
+// Get returns the value of key, or nil when it is not set.
+func (s *State) Get(key string) any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.values[key]
+}
+
+// Set stores value under key.
+func (s *State) Set(key string, value any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.values == nil {
+		s.values = map[string]any{}
+	}
+	s.values[key] = value
+}
+
+// Delete removes key.
+func (s *State) Delete(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.values, key)
 }
 
 // Call is one recorded backend invocation.
@@ -252,7 +283,7 @@ func (b *Backend) InjectRuntime(id string, labels map[string]string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.runtimes[id] = &Runtime{Ref: backend.RuntimeRef{ID: id, SandboxID: labels["smith.session"], RunID: labels["smith.run"]},
-		Spec: backend.SandboxSpec{Labels: labels}, Status: backend.RuntimeStatus{State: backend.RuntimeRunning, Labels: labels}, State: map[string]any{}}
+		Spec: backend.SandboxSpec{Labels: labels}, Status: backend.RuntimeStatus{State: backend.RuntimeRunning, Labels: labels}}
 }
 
 // ListStaleHelpers implements backend.HelperLister: injected runtimes with
@@ -419,7 +450,7 @@ func (b *Backend) Provision(ctx context.Context, spec backend.SandboxSpec) (back
 		labels[k] = v
 	}
 	ref := backend.RuntimeRef{ID: id, SandboxID: spec.SandboxID, RunID: spec.RunID}
-	b.runtimes[id] = &Runtime{Ref: ref, Spec: spec, Status: backend.RuntimeStatus{State: backend.RuntimeCreated, Labels: labels}, State: map[string]any{}}
+	b.runtimes[id] = &Runtime{Ref: ref, Spec: spec, Status: backend.RuntimeStatus{State: backend.RuntimeCreated, Labels: labels}}
 	return ref, nil
 }
 
@@ -607,12 +638,16 @@ func (e *Executor) Exec(ctx context.Context, cmd backend.Command) (backend.ExecR
 	e.b.mu.Lock()
 	rt, ok := e.b.runtimes[e.ref.ID]
 	h, hasHandler := e.b.handlers[cmd.Argv[0]]
+	var state backend.RuntimeState
+	if ok {
+		state = rt.Status.State
+	}
 	e.b.mu.Unlock()
 	if !ok {
 		return backend.ExecResult{}, ops.Newf(ops.CategoryNotFound, "runtime %s does not exist", e.ref.ID)
 	}
-	if rt.Status.State != backend.RuntimeRunning {
-		return backend.ExecResult{}, ops.Newf(ops.CategoryConflict, "runtime %s is %s, not running", e.ref.ID, rt.Status.State)
+	if state != backend.RuntimeRunning {
+		return backend.ExecResult{}, ops.Newf(ops.CategoryConflict, "runtime %s is %s, not running", e.ref.ID, state)
 	}
 	if !hasHandler {
 		return backend.ExecResult{ExitCode: 127, Stderr: []byte("no such file: " + cmd.Argv[0])}, nil
@@ -744,8 +779,8 @@ func (b *Backend) RuntimeLogs(ctx context.Context, ref backend.RuntimeRef, limit
 	if !ok {
 		return nil, nil, ops.Newf(ops.CategoryNotFound, "runtime %s not found", ref.ID)
 	}
-	out, _ := rt.State["logs:stdout"].(string)
-	errOut, _ := rt.State["logs:stderr"].(string)
+	out, _ := rt.State.Get("logs:stdout").(string)
+	errOut, _ := rt.State.Get("logs:stderr").(string)
 	if limit > 0 && int64(len(out)) > limit {
 		out = out[int64(len(out))-limit:]
 	}
@@ -849,7 +884,7 @@ func (b *Backend) RuntimeStats(ctx context.Context, ref backend.RuntimeRef) (bac
 	if !ok {
 		return backend.RuntimeStats{}, ops.Newf(ops.CategoryNotFound, "runtime %s not found", ref.ID)
 	}
-	if s, ok := rt.State["stats"].(backend.RuntimeStats); ok {
+	if s, ok := rt.State.Get("stats").(backend.RuntimeStats); ok {
 		return s, nil
 	}
 	return backend.RuntimeStats{}, nil
