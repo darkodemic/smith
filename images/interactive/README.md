@@ -14,4 +14,5 @@ when that directory is incomplete and a Go toolchain is present. Once the lock p
 - `sshd` reads `/etc/smith/sshd_config`; host key and authorized keys are read-only mounts under `/run`.
 - `/opt/smith/seed/home-dev/` is copied into an empty persistent home once by the volume init helper; the seed directory name is the mount path with slashes replaced by dashes, which is how the helper finds it.
 - Herdr, Claude Code, Codex and mise live on root-owned paths under `/usr/local/bin`.
+- `/usr/bin/python3` is Ubuntu's package, there for the agent hooks an operator's setup brings along (ADR-0025 D7). A project's own Python comes from mise, whose shims stand first on `PATH` and run the system's `python3` when no version is set.
 - Entry point is `tini` running `smith-session-init` with the per-run configuration mounted at `/run/smith-init/config.json`.

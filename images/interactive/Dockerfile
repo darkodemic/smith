@@ -80,12 +80,16 @@ RUN set -eu; if [ -n "$APT_SNAPSHOT" ]; then \
       apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
       && sed -i "s|^URIs: .*|URIs: http://snapshot.ubuntu.com/ubuntu/${APT_SNAPSHOT}/|" /etc/apt/sources.list.d/ubuntu.sources \
       && printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99smith-snapshot; fi
+# python3 is here for the operator's agent hooks (ADR-0025 D7), not as a
+# development toolchain, which mise provides per project: a mise shim with no
+# version set runs the system's python3 and fails when there is none.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       bash zsh coreutils util-linux locales ca-certificates tzdata \
       git git-lfs rsync tar unzip zip xz-utils jq less findutils \
       procps lsof iproute2 dnsutils netcat-openbsd ripgrep fd-find \
       curl wget openssh-client openssh-server \
       build-essential pkg-config cmake ninja-build \
+      python3 \
       tini \
     && rm -rf /var/lib/apt/lists/* \
     && (locale-gen C.UTF-8 en_US.UTF-8 || true) \
@@ -129,7 +133,7 @@ RUN set -eu; chmod 0755 /usr/local/libexec/smith-* && chown -R root:root /usr/lo
     && git config --system credential.helper /usr/local/libexec/smith-git-credential \
     && test "$(git config --system credential.helper)" = /usr/local/libexec/smith-git-credential \
     && ln -s herdr-core /usr/local/bin/hc && /usr/local/bin/herdr-core --version && /usr/local/bin/hc --version \
-    && /usr/local/bin/herdr --version && /usr/local/bin/claude --version && /usr/local/bin/codex --version && test -x /usr/local/bin/codex-code-mode-host && /usr/local/bin/mise --version && /usr/local/bin/gh --version \
+    && /usr/local/bin/herdr --version && /usr/local/bin/claude --version && /usr/local/bin/codex --version && test -x /usr/local/bin/codex-code-mode-host && /usr/local/bin/mise --version && /usr/local/bin/gh --version && /usr/bin/python3 --version \
     && ssh-keygen -q -t ed25519 -N '' -f /tmp/smith-build-hostkey \
     && /usr/sbin/sshd -t -f /etc/smith/sshd_config -h /tmp/smith-build-hostkey \
     && rm -f /tmp/smith-build-hostkey /tmp/smith-build-hostkey.pub

@@ -347,6 +347,8 @@ The tag is a readable label. The build/release must lock the Ubuntu base digest,
 | Agent | fake adapter fixture; the first supported pinned Codex executable in the usable MVP image |
 | Remote editor | VS Code prerequisites; VS Code Server is installed through Remote SSH, it is not a separate web IDE |
 
+> Addendum (27 December 2026): the image also carries Ubuntu's `python3`, for the hooks of an operator's agent setup (ADR-0025, Amendments). Languages for development still come from mise.
+
 Verify Linux package names and UID/GID conflicts during the build. `fd-find` may require an explicit `fd` alias/symlink. The P0 image may use only the fake agent; the image shipped for the real MVP must have verified paths for both real adapters, Claude Code and Codex.
 
 **User contract:** user `dev`, UID/GID 1000 inside the container, home `/home/dev`, working directory `/workspace`, UTF-8 locale. If the base already uses that UID, the recipe resolves it deterministically without two accounts with the same UID. The shell and applications have no sudo; there is no `NOPASSWD: ALL`. The shadow field of the `dev` account must be `*`, not `!`: OpenSSH with `UsePAM no` rejects an account whose hash starts with `!` as locked, and `useradd` without a password writes exactly `!`.

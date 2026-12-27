@@ -31,7 +31,8 @@ Contract, the same as the interactive image where the VM does not change it:
   are virtiofs shares from the host (ADR-0037 D3, D7); `fstab` mounts them `nofail`.
 - Claude Code, Codex (with its code-mode host), Herdr and herdr-core are links under
   `/usr/local/bin` into `/opt/smith-tools`, and `hc` is a link to `herdr-core` as in the container
-  image; mise and gh are installed from their pinned releases. The manifest's `terminals` names
+  image; mise and gh are installed from their pinned releases, and Ubuntu's `python3` is there
+  for agent hooks, as in the container image. The manifest's `terminals` names
   the terminal servers the guest can run (ADR-0038 D9); an image built before the field existed
   runs Herdr TUI only.
 - `smith-session-init` and the other helpers live under `/usr/local/libexec`;
