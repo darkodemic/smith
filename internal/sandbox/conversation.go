@@ -148,6 +148,12 @@ func (s *Service) pendingContext(sess *store.Sandbox, run *store.Run, binding *s
 	if binding == nil || binding.NativeSessionID != "" || RecordedPendingConversation(binding).Since == "" {
 		return nil, nil, agent.Spec{}, false
 	}
+	return s.agentContext(sess, run, binding)
+}
+
+// agentContext resolves what asking an adapter about a sandbox's
+// conversation needs from its registry rows.
+func (s *Service) agentContext(sess *store.Sandbox, run *store.Run, binding *store.AgentBinding) (backend.Executor, agent.Adapter, agent.Spec, bool) {
 	ref, ok := runtimeRef(sess, run)
 	if !ok {
 		return nil, nil, agent.Spec{}, false

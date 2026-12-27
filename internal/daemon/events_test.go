@@ -13,10 +13,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/darkodemic/smith/internal/agent"
+	fakeagent "github.com/darkodemic/smith/internal/agent/fake"
 	"github.com/darkodemic/smith/internal/auth"
 	"github.com/darkodemic/smith/internal/auth/secrets"
+	"github.com/darkodemic/smith/internal/backend"
+	"github.com/darkodemic/smith/internal/backend/fake"
 	"github.com/darkodemic/smith/internal/claudeoauth"
+	"github.com/darkodemic/smith/internal/config"
 	"github.com/darkodemic/smith/internal/network/egress"
+	"github.com/darkodemic/smith/internal/sandbox"
 	"github.com/darkodemic/smith/internal/store"
 )
 
@@ -206,5 +212,62 @@ func TestALimitPullsThePollForwardOnlyWithinTheBudget(t *testing.T) {
 	post(t, h, "/v1/hook", eventSandboxID, `{"hook_event_name":"StopFailure","error":"rate_limit"}`)
 	if u, _ = st.GetClaudeUsage(ctx, profileID); u.NextPollAt.Before(backoffEnd) {
 		t.Fatalf("the backoff was cut short: %v < %v", u.NextPollAt, backoffEnd)
+	}
+}
+
+// A hook of the launched agent names the conversation it is in, and smithd
+// records it. Entering a conversation is not the end or the start of a
+// turn: a login that waits for a quiet moment still sees the last turn's
+// end.
+func TestHooksRecordTheConversationTheAgentMovedTo(t *testing.T) {
+	ctx := context.Background()
+	d, st, _ := eventDaemon(t, 45*time.Minute)
+	const recorded, moved = "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	be := fake.New()
+	be.InjectRuntime("rt1", nil)
+	be.Handle(fakeagent.BinaryPath, func(context.Context, *fake.Runtime, backend.Command) (backend.ExecResult, error) {
+		return backend.ExecResult{}, nil
+	})
+	svc, err := sandbox.New(sandbox.Options{Store: st, Backend: be, Config: config.Default(), Adapters: map[string]agent.Adapter{"fake": fakeagent.New()}, Logger: d.logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.service = svc
+	sb, err := st.GetSandbox(ctx, eventSandboxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb.Policy = json.RawMessage(`{}`)
+	if err := st.UpdateSandbox(ctx, sb); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateRun(ctx, &store.Run{ID: "run1", SandboxID: eventSandboxID, RuntimeID: "rt1", StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAgentBinding(ctx, &store.AgentBinding{SandboxID: eventSandboxID, Adapter: "fake", NativeSessionID: recorded,
+		LaunchConfig: json.RawMessage(`{"handle":{"name":"primary","pid":41}}`), UpdatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	h := d.eventsHandler()
+	post(t, h, "/v1/hook", eventSandboxID, `{"hook_event_name":"Stop","session_id":"`+recorded+`","agent_pid":41}`)
+	if code := post(t, h, "/v1/hook", eventSandboxID, `{"hook_event_name":"SessionStart","source":"clear","session_id":"`+moved+`","agent_pid":41,"at":1798376442449}`); code != http.StatusNoContent {
+		t.Fatalf("session start: %d", code)
+	}
+	if act, _ := d.activity.get(eventSandboxID); act.event != hookStop {
+		t.Fatalf("last turn event = %q", act.event)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		b, err := st.GetAgentBinding(ctx, eventSandboxID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b.NativeSessionID == moved {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("binding = %+v", b)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

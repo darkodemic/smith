@@ -168,10 +168,14 @@ func (a *Adapter) ResumeCommand(spec agent.Spec, ref agent.NativeSessionRef) (ba
 		return backend.Command{}, ops.New(ops.CategoryInvalidInput, "claude adapter needs an absolute home")
 	}
 	// No --model here: Claude Code resumes a conversation on the model of its
-	// last answered turn, ahead of user settings and the --settings snapshot,
-	// so a /model switch survives a restart. The configured model only picks
-	// the model a new conversation starts with.
+	// last answer, ahead of user settings and the --settings snapshot, so a
+	// /model switch survives a restart. The configured model only picks the
+	// model a new conversation starts with, and one without an answer
+	// (HasAnswer), which would come back on the default.
 	argv := []string{a.Binary, "--resume", ref.ID}
+	if spec.Unanswered {
+		argv = append(argv, extraArgs(spec)...)
+	}
 	argv = managedArgs(spec, argv)
 	setupArgs := SetupArgs(spec)
 	argv = append(argv, setupArgs...)
@@ -218,6 +222,27 @@ func (a *Adapter) ValidateState(ctx context.Context, exec backend.Executor, spec
 			WithRemediation("the persistent home may be missing or from a different sandbox; restore it, or start a fresh conversation with `smith agent resume NAME --new-conversation`")
 	}
 	return nil
+}
+
+// answerPatterns match a transcript line with an answer of a model. The
+// order of the keys varies; the line Claude Code writes for a failed
+// request has the model "<synthetic>" (measured on 2.1.358).
+var answerPatterns = []string{`"type":"assistant".*"model":"[^<"]`, `"model":"[^<"].*"type":"assistant"`}
+
+// HasAnswer implements agent.AnswerChecker.
+func (a *Adapter) HasAnswer(ctx context.Context, exec backend.Executor, spec agent.Spec, ref agent.NativeSessionRef) (bool, error) {
+	if !uuidx.Valid(ref.ID) {
+		return false, ops.New(ops.CategoryPrecondition, "native conversation id is malformed")
+	}
+	p := TranscriptPath(spec.Home, spec.Workspace, ref.ID)
+	res, err := exec.Exec(ctx, backend.Command{Argv: []string{"/usr/bin/grep", "-qE", "-e", answerPatterns[0], "-e", answerPatterns[1], "--", p}, User: a.User})
+	if err != nil {
+		return false, ops.Wrap(ops.CategoryBackend, err, "cannot read "+p)
+	}
+	if res.ExitCode > 1 {
+		return false, ops.Newf(ops.CategoryBackend, "reading %s exited with %d", p, res.ExitCode)
+	}
+	return res.ExitCode == 0, nil
 }
 
 // RequestStop implements agent.Adapter.

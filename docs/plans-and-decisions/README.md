@@ -93,7 +93,7 @@ The complete list, in the order the documents were added.
 | `ADR-0002-egress-enforcement-uid.md` | ADOPTED and implemented | Host nftables rule per UID and drift check |
 | `ADR-0003-smithd-placement.md` | ADOPTED and implemented | `smithd` as a system service outside the aggregate slice |
 | `ADR-0004-distribution-and-setup.md` | ADOPTED and implemented; decision 1 (native package recipes) replaced by ADR-0017 D3 | Distro-agnostic delivery, `smith setup`, dependency origin |
-| `ADR-0005-agent-adapters.md` | ADOPTED and implemented | Claude Code and Codex together in P3 |
+| `ADR-0005-agent-adapters.md` | ADOPTED and implemented | Claude Code and Codex together in P3; how Smith knows the conversation a resume continues |
 | `ADR-0006-egress-proxy.md` | ADOPTED and implemented; extended by ADR-0025 D10 and ADR-0026 D6 and D7; the audit log is read with `smith egress log` since 23 November 2026 | Own CONNECT-only `smith-egress` instead of Squid or tinyproxy |
 | `ADR-0007-test-tiers-and-dev-backend.md` | ADOPTED and implemented | Test tiers T0/T1/T2 and a development rootless backend under the operator's account |
 | `IMPLEMENTATION_MILESTONES.md` | LEGEND; M0 to M14 implemented except M12.3 to M12.5 (packaging paused), v1 not declared | Legend of the milestone IDs M0 to M14 (what each stands for, its authority, the checkpoint that delivered it), the checkpoint index 0 to 84, the two operator decisions recorded between checkpoints, the host batches, the M3 review findings that other documents cite |

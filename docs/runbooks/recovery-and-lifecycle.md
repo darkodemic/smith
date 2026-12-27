@@ -61,6 +61,16 @@ smith agent resume --all  # agents in runtimes that run; does not ask
 
 The list says which sandbox is skipped and why (`already stopped`, `not running`, ...); skipping is not an error. Each sandbox goes the same path as a single command, the failure of one does not stop the others, and the exit code is the category of the first failure; running the same command again finishes the rest. `stop`, `pause`, `agent stop`, `upgrade --apply` and `destroy` with `--all` ask for confirmation or `--yes`; `start`, `resume`, `unpause` and `agent resume` do not ask.
 
+### Which conversation a resume continues
+
+A stop, a switch, an upgrade and a resume continue the conversation the agent was last in, also after a `/clear` or a `/resume` in Claude Code (ADR-0005); `smith inspect NAME` shows it in the `conversation` row a moment after the change. To start over from outside, `smith agent stop NAME` and `smith agent resume NAME --new-conversation`.
+
+- The conversations before a `/clear` stay in the sandbox's home; `/resume` in Claude Code lists them.
+- A resumed conversation keeps the model it last used. One begun with `/clear` has none until its first answer, so a restart before that continues it on the sandbox's start model (`--model` at create), if it has one, not on a model picked with `/model`.
+- Only the agent Smith launched counts. Claude Code sessions you open in other panes, and background sessions, have conversations of their own that Smith does not resume.
+- A `/clear` made while smithd is down is known to Smith only after the next prompt. When a restart before that brings the earlier conversation back, `/resume` in Claude Code leads to the other.
+- An agent launched by a smithd older than this reports nothing until its next launch, which still continues the recorded conversation: pick the right one with `/resume` once, and Smith keeps it from there.
+
 ## 4. Upgrading the image or the provider CLI
 
 The whole flow is in the `smith upgrade NAME` command. Without `--apply` it only reports the preflight and does not touch the sandbox; with `--apply` it stops the sandbox, makes a backup export, re-pins it to the new image, starts it and checks that the conversation continues with the same native ID. If the start on the new image fails, it restores the old pin and starts the sandbox again, so a failed upgrade does not leave the sandbox without a working image.

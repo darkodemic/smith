@@ -3,12 +3,17 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/darkodemic/smith/internal/agent"
+	fakeagent "github.com/darkodemic/smith/internal/agent/fake"
 	"github.com/darkodemic/smith/internal/auth"
+	"github.com/darkodemic/smith/internal/backend/fake"
 	"github.com/darkodemic/smith/internal/claudeoauth"
+	"github.com/darkodemic/smith/internal/config"
 	"github.com/darkodemic/smith/internal/ops"
 	"github.com/darkodemic/smith/internal/sandbox"
 	"github.com/darkodemic/smith/internal/store"
@@ -182,6 +187,77 @@ func TestWithEveryAccountFullTheAgentWaitsThenContinuesWhereItIs(t *testing.T) {
 	}
 	if state, _ = st.GetSandboxRotation(ctx, eventSandboxID); state.WaitingUntil != nil || state.Continues != 1 || state.ToProfile != "" {
 		t.Fatalf("after continuing in place: %+v", state)
+	}
+}
+
+// The automatic "continue" is for the turn the limit interrupted. After a
+// /clear there is none in the conversation the agent is in: the agent still
+// moves off a full account, but gets no prompt and is not restarted for
+// one. A /resume back into the interrupted conversation has the turn again.
+// The limit of a background session says nothing about the agent's turn.
+func TestALimitIsNotContinuedInAnotherConversation(t *testing.T) {
+	const interrupted, other = "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	hook := func(event, conversation string, pid int) string {
+		return fmt.Sprintf(`{"hook_event_name":%q,"error":"rate_limit","session_id":%q,"agent_pid":%d}`, event, conversation, pid)
+	}
+	limited := hook("StopFailure", interrupted, 41)
+	for _, tc := range []struct {
+		name      string
+		hooks     []string
+		continued bool
+	}{
+		{"stays", []string{limited}, true},
+		{"cleared", []string{limited, hook("SessionStart", other, 41)}, false},
+		{"back again", []string{limited, hook("SessionStart", other, 41), hook("SessionStart", interrupted, 41)}, true},
+		{"a background session starts", []string{limited, hook("SessionStart", other, 42)}, true},
+		{"a background session hits it too", []string{limited, hook("StopFailure", other, 42)}, true},
+		{"only a background session hits it", []string{hook("Stop", interrupted, 41), hook("StopFailure", other, 42)}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			d, st, sw, work, spare := rotationDaemon(t)
+			svc, err := sandbox.New(sandbox.Options{Store: st, Backend: fake.New(), Config: config.Default(),
+				Adapters: map[string]agent.Adapter{"fake": fakeagent.New()}, Logger: d.logger})
+			if err != nil {
+				t.Fatal(err)
+			}
+			d.service = svc
+			b, err := st.GetAgentBinding(ctx, eventSandboxID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.NativeSessionID, b.LaunchConfig = interrupted, json.RawMessage(`{"handle":{"name":"primary","pid":41}}`)
+			if err := st.UpsertAgentBinding(ctx, b); err != nil {
+				t.Fatal(err)
+			}
+			h := d.eventsHandler()
+			setUsage(t, st, work, 100, 2*time.Hour)
+			setUsage(t, st, spare, 100, 3*time.Hour)
+			for _, body := range tc.hooks {
+				post(t, h, "/v1/hook", eventSandboxID, body)
+			}
+			// The account has room again: only a turn to continue is a
+			// reason to restart the agent on it.
+			time.Sleep(10 * time.Millisecond)
+			setUsage(t, st, work, 0, 5*time.Hour)
+			d.rotate(ctx, time.Now())
+			if tc.continued {
+				if len(sw.calls) != 1 || sw.calls[0].ContinuePrompt != continuePrompt || sw.calls[0].ContinueConversation != interrupted {
+					t.Fatalf("in place: %+v", sw.calls)
+				}
+				return
+			}
+			if len(sw.calls) != 0 {
+				t.Fatalf("restarted without a turn to continue: %+v", sw.calls)
+			}
+			// Full again, with room elsewhere: it moves, without a prompt.
+			setUsage(t, st, work, 100, 2*time.Hour)
+			setUsage(t, st, spare, 10, 0)
+			d.rotate(ctx, time.Now())
+			if len(sw.calls) != 1 || sw.calls[0].Profile != "spare" || sw.calls[0].ContinuePrompt != "" {
+				t.Fatalf("moved: %+v", sw.calls)
+			}
+		})
 	}
 }
 

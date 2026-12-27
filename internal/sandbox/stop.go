@@ -87,8 +87,10 @@ func (s *Service) stopLocked(ctx context.Context, sess *store.Sandbox) (*Sandbox
 	} else {
 		// An agent that ended by itself was never asked to stop, so a
 		// conversation it had not recorded at its start is collected or
-		// given up here, before the runtime goes (T-0034).
+		// given up here, before the runtime goes (T-0034), and so is the
+		// conversation it last reported.
 		s.collectPendingConversation(ctx, sess, run, binding)
+		s.settleEndedReport(ctx, sess, run, binding)
 	}
 	if s.access != nil {
 		// Grants first, then the listener; the port lease stays for reuse

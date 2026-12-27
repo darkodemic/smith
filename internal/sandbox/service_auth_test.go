@@ -405,6 +405,15 @@ func TestAgentSwitchIsATransactionOnTheSameConversation(t *testing.T) {
 	if argv := h.sim.staged[len(h.sim.staged)-1].Argv; len(argv) < 2 || argv[len(argv)-2] != "--continue-prompt" || argv[len(argv)-1] != "go on" {
 		t.Fatalf("continued launch argv = %q", argv)
 	}
+	// The prompt is for the conversation the turn was in.
+	for conversation, prompted := range map[string]bool{nativeID: true, "33333333-3333-4333-8333-333333333333": false} {
+		if _, err := h.svc.AgentSwitch(h.ctx, h.oc(), "demo", SwitchOptions{Profile: "litellm-work", ContinuePrompt: "go on", ContinueConversation: conversation}); err != nil {
+			t.Fatal(err)
+		}
+		if argv := strings.Join(h.sim.staged[len(h.sim.staged)-1].Argv, " "); strings.Contains(argv, "--continue-prompt") != prompted {
+			t.Fatalf("a prompt for %s with %s resumed: %s", conversation, nativeID, argv)
+		}
+	}
 	// --default drops the override and resolves the project default again.
 	back, err := h.svc.AgentSwitch(h.ctx, h.oc(), "demo", SwitchOptions{Default: true})
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/darkodemic/smith/internal/claudeoauth"
 	"github.com/darkodemic/smith/internal/network/egress"
 	"github.com/darkodemic/smith/internal/ops"
+	"github.com/darkodemic/smith/internal/sandbox"
 	"github.com/darkodemic/smith/internal/store"
 	"github.com/darkodemic/smith/internal/uuidx"
 )
@@ -41,6 +42,7 @@ const (
 	hookStop           = "Stop"
 	hookStopFailure    = "StopFailure"
 	hookPromptSubmit   = "UserPromptSubmit"
+	hookSessionStart   = "SessionStart"
 	stopRateLimit      = "rate_limit"
 	stopAuthentication = "authentication_failed"
 )
@@ -70,6 +72,12 @@ type authFailures struct {
 type activity struct {
 	event string
 	at    time.Time
+	// limitedAt is when the last turn of the agent Smith launched stopped
+	// at a usage limit, zero when it ended otherwise, and conversation is
+	// the one that turn was in, empty when the hook did not say. The turns
+	// of a background session leave both as they are.
+	limitedAt    time.Time
+	conversation string
 }
 
 func newAgentActivity() *agentActivity {
@@ -91,10 +99,15 @@ func (a *agentActivity) authFailure(sandboxID string, gen int) int {
 	return f.count
 }
 
-func (a *agentActivity) record(sandboxID, event string, at time.Time) {
+// record notes a turn event; own is false for one of a background session.
+func (a *agentActivity) record(sandboxID string, v activity, own bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.last[sandboxID] = activity{event: event, at: at}
+	if !own {
+		last := a.last[sandboxID]
+		v.limitedAt, v.conversation = last.limitedAt, last.conversation
+	}
+	a.last[sandboxID] = v
 }
 
 func (a *agentActivity) get(sandboxID string) (activity, bool) {
@@ -136,18 +149,23 @@ func eventSandbox(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return id, true
 }
 
-// handleHook takes a Claude Code hook input (Stop, StopFailure,
-// UserPromptSubmit). A turn that ends normally clears a limit; one that
-// ends at a usage limit sets it; one that ends on a refused token gets the
-// current login written again (ADR-0026 D4).
+// handleHook takes a Claude Code hook input (SessionStart,
+// UserPromptSubmit, Stop, StopFailure). A turn that ends normally clears a
+// limit; one that ends at a usage limit sets it; one that ends on a refused
+// token gets the current login written again (ADR-0026 D4). Every input
+// names the conversation the agent is in, which a /clear or a /resume
+// changes; the next resume continues that one (ADR-0005).
 func (d *Daemon) handleHook(w http.ResponseWriter, r *http.Request) {
 	sandboxID, ok := eventSandbox(w, r)
 	if !ok {
 		return
 	}
 	var ev struct {
-		Event string `json:"hook_event_name"`
-		Error string `json:"error"`
+		Event        string `json:"hook_event_name"`
+		Error        string `json:"error"`
+		Conversation string `json:"session_id"`
+		AgentPID     int    `json:"agent_pid"`
+		At           int64  `json:"at"`
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxHookBody))
 	if err != nil || json.Unmarshal(body, &ev) != nil || ev.Event == "" {
@@ -156,7 +174,25 @@ func (d *Daemon) handleHook(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := context.WithoutCancel(r.Context())
 	now := time.Now()
-	d.activity.record(sandboxID, ev.Event, now)
+	// Before the end of a turn wakes the rotation, whose stop of the agent
+	// settles the report. A hook that names no conversation is one of an
+	// agent launched before they did.
+	own := true
+	if d.service != nil && ev.Conversation != "" {
+		report := sandbox.ConversationReport{ID: ev.Conversation, PID: ev.AgentPID}
+		if ev.At > 0 {
+			report.At = time.UnixMilli(ev.At)
+		}
+		own = d.service.ReportConversation(ctx, sandboxID, report)
+	}
+	// Entering a conversation neither begins nor ends a turn.
+	if ev.Event != hookSessionStart {
+		act := activity{event: ev.Event, at: now, conversation: ev.Conversation}
+		if ev.Event == hookStopFailure && ev.Error == stopRateLimit {
+			act.limitedAt = now
+		}
+		d.activity.record(sandboxID, act, own)
+	}
 	switch {
 	case ev.Event == hookPromptSubmit:
 		// A turn begins; record above marks the agent busy.
