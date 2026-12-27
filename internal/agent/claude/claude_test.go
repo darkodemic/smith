@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -89,6 +90,12 @@ func TestModelOptionAllowlist(t *testing.T) {
 	if err != nil || strings.Contains(strings.Join(rcmd.Argv, " "), "--model") {
 		t.Fatalf("resume must not pass --model: %v %v", rcmd.Argv, err)
 	}
+	// One without an answered turn has none to keep.
+	s.Unanswered = true
+	rcmd, err = a.ResumeCommand(s, agent.NativeSessionRef{ID: ConversationID(sandboxID, "")})
+	if err != nil || !strings.Contains(strings.Join(rcmd.Argv, " "), "--model claude-fable-5-1") {
+		t.Fatalf("resume of an unanswered conversation must pass --model: %v %v", rcmd.Argv, err)
+	}
 	s.Options = map[string]string{"model": "x; rm -rf /"}
 	cmd, _, _ = a.StartCommand(s)
 	if strings.Contains(strings.Join(cmd.Argv, " "), "--model") {
@@ -113,6 +120,44 @@ func TestTranscriptPathAndValidate(t *testing.T) {
 	}
 	if err := a.ValidateState(context.Background(), ex, spec(), agent.NativeSessionRef{ID: "junk"}); ops.CategoryOf(err) != ops.CategoryPrecondition {
 		t.Fatalf("malformed id: %v", err)
+	}
+}
+
+// The lines are the ones Claude Code 2.1.358 writes, shortened: an answer,
+// an interrupted one with the keys in another order, and what a failed
+// request and a cleared conversation leave.
+func TestHasAnswer(t *testing.T) {
+	match := func(line string) bool {
+		for _, p := range answerPatterns {
+			if regexp.MustCompile(p).MatchString(line) {
+				return true
+			}
+		}
+		return false
+	}
+	for line, want := range map[string]bool{
+		`{"isSidechain":false,"type":"assistant","message":{"model":"claude-haiku-4-5","role":"assistant","type":"message"}}`:                                         true,
+		`{"isSidechain":false,"message":{"type":"message","role":"assistant","model":"claude-haiku-4-5","stop_reason":null},"requestedModel":"x","type":"assistant"}`: true,
+		`{"isSidechain":false,"type":"assistant","message":{"model":"<synthetic>","role":"assistant","type":"message"},"isApiErrorMessage":true}`:                     false,
+		`{"type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}`:                                                                   false,
+		`{"type":"user","message":{"role":"user","content":"why does {\"type\":\"assistant\",\"model\":\"claude-haiku-4-5\"} fail"}}`:                                 false,
+	} {
+		if match(line) != want {
+			t.Errorf("match = %v for %s", !want, line)
+		}
+	}
+	id := ConversationID(sandboxID, "")
+	a := New()
+	cmd := strings.Join([]string{"/usr/bin/grep", "-qE", "-e", answerPatterns[0], "-e", answerPatterns[1], "--", TranscriptPath("/home/dev", "/workspace", id)}, " ")
+	for exit, want := range map[int]bool{0: true, 1: false} {
+		ex := &scripted{replies: map[string]backend.ExecResult{cmd: {ExitCode: exit}}}
+		if got, err := a.HasAnswer(context.Background(), ex, spec(), agent.NativeSessionRef{ID: id}); err != nil || got != want {
+			t.Fatalf("exit %d: %v %v", exit, got, err)
+		}
+	}
+	ex := &scripted{replies: map[string]backend.ExecResult{cmd: {ExitCode: 2}}}
+	if _, err := a.HasAnswer(context.Background(), ex, spec(), agent.NativeSessionRef{ID: id}); err == nil {
+		t.Fatal("an unreadable transcript is no answer to the question")
 	}
 }
 

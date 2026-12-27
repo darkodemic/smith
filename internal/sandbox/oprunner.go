@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"runtime/debug"
 	"sync"
+	"time"
 
 	"github.com/darkodemic/smith/internal/ops"
 	"github.com/darkodemic/smith/internal/store"
@@ -141,11 +142,29 @@ func replay(prev *store.Operation, out any) error {
 	}
 }
 
+// lockGrace is how long an operation waits for the in-process lock of a
+// sandbox before it reports another operation in progress. A report of the
+// agent holds that lock for a few registry writes (adoptReport), which must
+// not fail an operation.
+const lockGrace = 200 * time.Millisecond
+
+func tryLockFor(ctx context.Context, mu *sync.Mutex, grace time.Duration) bool {
+	for deadline := time.Now().Add(grace); ; {
+		if mu.TryLock() {
+			return true
+		}
+		if ctx.Err() != nil || time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // lock takes the in-process and persisted per-sandbox locks.
 func (s *Service) lock(ctx context.Context, sandboxID, opID string) (func(), error) {
 	v, _ := s.locks.LoadOrStore(sandboxID, &sync.Mutex{})
 	mu := v.(*sync.Mutex)
-	if !mu.TryLock() {
+	if !tryLockFor(ctx, mu, lockGrace) {
 		return nil, ops.Newf(ops.CategoryConflict, "another operation is in progress on sandbox %s", sandboxID).
 			WithRemediation("retry once the running operation has finished")
 	}

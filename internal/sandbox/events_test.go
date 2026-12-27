@@ -4,6 +4,8 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -57,11 +59,19 @@ func TestEventHelperPostsInTheBackgroundAndRunsTheOperatorsStatusline(t *testing
 		b, _ := os.ReadFile(log)
 		return string(b)
 	}
-	if out := run("hook", `{"hook_event_name":"Stop","last_assistant_message":"a long answer stays here"}`); out != "" {
+	// The hook's parent is this process, which stands in for the agent.
+	me := strconv.Itoa(os.Getpid())
+	if out := run("hook", `{"hook_event_name":"Stop","session_id":"c1","last_assistant_message":"a long answer stays here"}`); out != "" {
 		t.Fatalf("a hook printed %q", out)
 	}
-	if got := posts(1); got != "http://events.smith.internal/v1/hook {\"hook_event_name\":\"Stop\",\"error\":null}\n" {
+	post := regexp.MustCompile(`^http://events\.smith\.internal/v1/hook \{"hook_event_name":"Stop","error":null,"session_id":"c1","agent_pid":` + me + `,"at":(\d+)\}\n$`)
+	got := posts(1)
+	m := post.FindStringSubmatch(got)
+	if m == nil {
 		t.Fatalf("hook post = %q", got)
+	}
+	if ms, err := strconv.ParseInt(m[1], 10, 64); err != nil || time.Since(time.UnixMilli(ms)).Abs() > time.Minute {
+		t.Fatalf("the hook's time = %s %v", m[1], err)
 	}
 	// The statusline posts rate_limits once, prints nothing without an
 	// operator statusline, and does not post the same numbers again.
@@ -93,5 +103,15 @@ func TestEventHelperPostsInTheBackgroundAndRunsTheOperatorsStatusline(t *testing
 	time.Sleep(800 * time.Millisecond)
 	if got := posts(3); strings.Count(got, "\n") != 3 {
 		t.Fatalf("posted without rate limits: %q", got)
+	}
+	// Shells between the agent and the hook are not the agent.
+	c := osexec.Command("/bin/sh", "-c", "sh -c '"+helper+" hook; true'; true")
+	c.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+	c.Stdin = strings.NewReader(`{"hook_event_name":"SessionStart","source":"clear","session_id":"c2"}`)
+	if out, err := c.CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("hook under shells: %v %q", err, out)
+	}
+	if got := posts(4); !strings.Contains(got, "\"error\":null,\"session_id\":\"c2\",\"agent_pid\":"+me+",") {
+		t.Fatalf("hook post under shells = %q", got)
 	}
 }

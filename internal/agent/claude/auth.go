@@ -316,8 +316,10 @@ var _ agent.ModelRouter = (*Adapter)(nil)
 // eventHooks are the Claude Code hooks Smith adds: the start of a turn, its
 // end, and its end on an API error (rate_limit, authentication_failed and
 // others, spike S5). Together they tell smithd when the agent is between
-// turns and when it stopped at a limit.
-var eventHooks = []string{"UserPromptSubmit", "Stop", "StopFailure"}
+// turns and when it stopped at a limit. SessionStart runs when the process
+// enters a conversation, also through /clear and /resume; every hook names
+// the conversation, so smithd continues the one the agent was last in.
+var eventHooks = []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure"}
 
 // EventSettings implements agent.EventReporter. The hooks join whatever
 // hooks the snapshot already has; the statusline is the helper, which runs

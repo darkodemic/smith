@@ -67,6 +67,10 @@ type Spec struct {
 	// automatic "continue" after a turn a usage limit interrupted (ADR-0026
 	// D8). Empty on every other launch.
 	ContinuePrompt string
+	// Unanswered is set on the resume of a conversation without an answer
+	// (AnswerChecker): the CLI has no model to continue it on, so the
+	// adapter passes the start model, as for a new conversation.
+	Unanswered bool
 	// GitNote is what Smith tells the agent about git in this sandbox: commit
 	// and tag signing with the staged key (ADR-0035, gitident.SigningNote).
 	// Empty when nothing is signed. An adapter hands it to its agent the way
@@ -150,8 +154,8 @@ type LaunchAuth struct {
 }
 
 // EventReporter is implemented by adapters whose CLI reports the end of a
-// turn and its statusline through commands Smith configures (ADR-0026 D5,
-// D7). EventSettings adds the hooks and the statusline for
+// turn, the conversation it is in and its statusline through commands Smith
+// configures (ADR-0026 D5, D7; ADR-0005). EventSettings adds the hooks and the statusline for
 // spec.EventsCommand to the settings snapshot and returns the statusline
 // command the snapshot had, which the helper runs in turn, or "" without
 // one.
@@ -357,6 +361,14 @@ type LaunchPlan struct {
 // plan for explain and dry-run output without materializing anything.
 type LaunchPlanner interface {
 	PlanLaunch(spec Spec, ref NativeSessionRef) (LaunchPlan, error)
+}
+
+// AnswerChecker is an optional adapter capability for a CLI that resumes a
+// conversation on the model of its last answer.
+type AnswerChecker interface {
+	// HasAnswer reports whether the saved state of a conversation holds an
+	// answer of a model, a finished or an interrupted one.
+	HasAnswer(ctx context.Context, exec backend.Executor, spec Spec, ref NativeSessionRef) (bool, error)
 }
 
 // CodeStateMissing marks a ValidateState error for state that does not

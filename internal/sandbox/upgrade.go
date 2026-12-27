@@ -288,6 +288,11 @@ func (s *Service) upgradeLocked(ctx context.Context, sess *store.Sandbox, opts U
 			return nil, err
 		}
 		report.step("stop", StepDone, "the runtime is stopped")
+		// The stop may have recorded a conversation the agent had moved to
+		// or named late; that is the one to continue.
+		if binding, err := s.store.GetAgentBinding(ctx, sess.ID); err == nil {
+			report.ConversationBefore = binding.NativeSessionID
+		}
 	}
 
 	// 2. Backup. A failed backup stops the upgrade: the sandbox is still on
@@ -487,13 +492,27 @@ func (s *Service) smokeCheck(ctx context.Context, sandboxID string, opts Upgrade
 	// check asks with the binding's, as the launch did (finding #94).
 	spec := agent.Spec{SandboxID: sess.ID, Workspace: policy.Workspace, Home: policy.Home, Env: policy.Env,
 		Options: map[string]string{"conversation_generation": strconv.Itoa(generationOf(binding))}}
+	// A conversation the agent had moved to may be known only since the
+	// launch, when the runtime had died before it was recorded.
+	if binding.NativeSource == conversationReported {
+		report.ConversationBefore = binding.NativeSessionID
+	}
 	before := agent.NativeSessionRef{ID: report.ConversationBefore, Source: binding.NativeSource}
 	if err := ad.ValidateState(ctx, exec, spec, before); err != nil {
 		fail("the recorded conversation "+before.ID+" is no longer valid on the new image: "+ops.Coerce(err).Error(),
 			"the upgrade lost the previous conversation")
 		return
 	}
-	if now, err := ad.CollectSandboxRef(ctx, exec, spec); err == nil && now.ID != "" && now.ID != before.ID {
+	// An adapter that chooses its IDs answers with the one it chose, which
+	// is not the conversation of an agent that moved to another by itself;
+	// for that one the binding says what the launch resumed.
+	now := agent.NativeSessionRef{ID: binding.NativeSessionID}
+	if binding.NativeSource != conversationReported {
+		if collected, err := ad.CollectSandboxRef(ctx, exec, spec); err == nil && collected.ID != "" {
+			now = collected
+		}
+	}
+	if now.ID != before.ID {
 		fail("the agent works in conversation "+now.ID+" instead of continuing "+before.ID, "the upgrade did not continue the previous conversation")
 		return
 	}

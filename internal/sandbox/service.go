@@ -240,6 +240,11 @@ type Service struct {
 	log            *slog.Logger
 	cloneTimeout   time.Duration
 	locks          sync.Map
+	// reports holds, per sandbox, what its agent says about its
+	// conversation until the binding says it too.
+	reportMu    sync.Mutex
+	reports     map[string]*agentReports
+	followWaits []time.Duration
 	// nameMu serializes choosing a sandbox name with inserting it, so two
 	// nameless creates of one project never pick the same `<project>-<n>`.
 	nameMu sync.Mutex
@@ -258,6 +263,7 @@ func New(o Options) (*Service, error) {
 		auth: o.Auth, projects: o.Projects, setups: o.Setups,
 		holder: o.Holder, lockTTL: o.LockTTL, stopGrace: o.StopGrace, agentStopGrace: o.AgentStopGrace,
 		pollInterval: o.PollInterval, now: o.Now, newID: o.NewID, log: o.Logger, cloneTimeout: o.CloneTimeout,
+		reports: map[string]*agentReports{}, followWaits: defaultFollowWaits,
 	}
 	if s.setups != nil {
 		// A published revision reaches running sandboxes at once.

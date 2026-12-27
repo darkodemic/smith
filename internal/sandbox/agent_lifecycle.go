@@ -77,6 +77,7 @@ func (s *Service) stopAgentWithPolicy(ctx context.Context, sess *store.Sandbox, 
 	// and a launch that left none is given up (T-0034). The transition
 	// below writes the binding.
 	s.settleConversation(ctx, exec, binding, ad, spec)
+	s.settleReport(ctx, exec, binding, ad, spec)
 	s.noteConversationSeen(ctx, exec, binding, ad, spec)
 	return clean, s.transitionAgent(ctx, binding, EvStopped, ptr(AgentStopped))
 }
@@ -150,9 +151,12 @@ func (s *Service) AgentResume(ctx context.Context, oc OpContext, name string, op
 			// look at, and the next launch starts a fresh one.
 			binding.NativeSessionID = ""
 			binding.NativeSource = ""
+			// The state seen was the old conversation's (finding #93).
+			binding.ConversationSeen = false
 			// A conversation the last launch never named is given up too,
 			// or the launch below would collect and continue it.
 			clearPendingConversation(binding)
+			s.forgetReports(sess.ID)
 			binding.ConversationGeneration = generationOf(binding) + 1
 			binding.UpdatedAt = s.now()
 			if err := s.store.UpsertAgentBinding(ctx, binding); err != nil {

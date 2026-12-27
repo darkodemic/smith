@@ -30,7 +30,7 @@ func TestEventSettingsJoinTheHooksAndWrapTheStatusline(t *testing.T) {
 	if len(got.Hooks["Stop"]) != 2 || got.Hooks["Stop"][0].Hooks[0].Command != "operator-stop" || got.Hooks["Stop"][1].Hooks[0].Command != "/home/dev/.smith/bin/smith-event hook" {
 		t.Fatalf("Stop hooks = %+v", got.Hooks["Stop"])
 	}
-	for _, ev := range []string{"StopFailure", "UserPromptSubmit"} {
+	for _, ev := range []string{"SessionStart", "StopFailure", "UserPromptSubmit"} {
 		if len(got.Hooks[ev]) != 1 || got.Hooks[ev][0].Hooks[0].Command != "/home/dev/.smith/bin/smith-event hook" {
 			t.Fatalf("%s hooks = %+v", ev, got.Hooks[ev])
 		}

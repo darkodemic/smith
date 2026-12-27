@@ -28,6 +28,9 @@ type SwitchOptions struct {
 	// interrupted (ADR-0026 D8). The profile may be the current one, which
 	// restarts the agent on it.
 	ContinuePrompt string
+	// ContinueConversation is the conversation ContinuePrompt is meant for;
+	// the resume of another one gets no prompt. Empty means any.
+	ContinueConversation string
 	// ByRotation marks a switch account rotation makes: the binding it
 	// leaves is recorded as auth.SourceRotation, a soft one, not as the
 	// operator's own override.
@@ -225,7 +228,7 @@ func (s *Service) switchLocked(ctx context.Context, sandboxID string, opts Switc
 			return nil, err
 		}
 	}
-	if err := s.startAgentLocked(ctx, sess, binding, ad, ref, policy, launchRequest{Profile: opts.Profile, ContinuePrompt: opts.ContinuePrompt, ByRotation: opts.ByRotation}); err != nil {
+	if err := s.startAgentLocked(ctx, sess, binding, ad, ref, policy, launchRequest{Profile: opts.Profile, ContinuePrompt: opts.ContinuePrompt, ContinueConversation: opts.ContinueConversation, ByRotation: opts.ByRotation}); err != nil {
 		return nil, ops.Newf(ops.CategoryBackend, "switch to %s failed after the previous agent stopped: %s", target.Profile.Alias, ops.Coerce(err).Message).WithCode(auth.CodeSwitchFailed).
 			WithRemediation("the runtime and the conversation state are intact; resume with `smith agent resume " + sess.Name + "` using the previous profile" + lastWorking(plan) + " or another granted one")
 	}

@@ -127,6 +127,12 @@ type rotationCandidate struct {
 	// interrupted: the agent's last turn stopped at this limit, and
 	// nothing came from it since.
 	interrupted bool
+	// continues: a restart brings back the conversation, named here when
+	// it is known, in which the limit interrupted a turn of the agent. It
+	// does not after a /clear, or when the limit stopped only a background
+	// session.
+	continues    bool
+	conversation string
 	// recovered: smithd saw the current login's usage after the limit, and
 	// the login has room again.
 	recovered bool
@@ -253,6 +259,9 @@ func (d *Daemon) rotationCandidate(ctx context.Context, pr *store.ProjectRotatio
 			return rotationCandidate{}, false
 		}
 		c.limit, c.interrupted = lim, true
+		c.conversation = act.conversation
+		c.continues = !act.limitedAt.Before(*e.StartedAt) &&
+			(act.conversation == "" || d.service == nil || d.service.NextConversation(b) == act.conversation)
 		if state != nil && state.MovedAt != nil && now.Sub(*state.MovedAt) < limitMoveGap {
 			return rotationCandidate{}, false
 		}
@@ -297,7 +306,7 @@ func (d *Daemon) agentModel(ctx context.Context, sb *store.Sandbox, now time.Tim
 // actOnRotation carries out one decision.
 func (d *Daemon) actOnRotation(ctx context.Context, pr *store.ProjectRotation, c rotationCandidate, dec rotation.Decision, alias map[string]string, now time.Time) {
 	prompt := ""
-	if c.interrupted && pr.AutoContinue {
+	if c.continues && pr.AutoContinue {
 		if c.state != nil && c.state.Continues >= continueLimit {
 			d.updateRotation(ctx, c.sb.ID, now, func(s *store.SandboxRotation) { s.HaltedAt = &now })
 			d.logger.Warn("rotation stopped for the sandbox: the turns it continued hit the limit again", "sandbox", c.name,
@@ -330,7 +339,7 @@ func (d *Daemon) actOnRotation(ctx context.Context, pr *store.ProjectRotation, c
 // is recorded and the sandbox left alone for a while.
 func (d *Daemon) moveAgent(ctx context.Context, c rotationCandidate, to string, dec rotation.Decision, prompt string, alias map[string]string, now time.Time) {
 	err := d.withMoveTimeout(ctx, func(ctx context.Context, oc sandbox.OpContext) error {
-		_, err := d.switcher().AgentSwitch(ctx, oc, c.name, sandbox.SwitchOptions{Profile: alias[to], ContinuePrompt: prompt, ByRotation: true})
+		_, err := d.switcher().AgentSwitch(ctx, oc, c.name, sandbox.SwitchOptions{Profile: alias[to], ContinuePrompt: prompt, ContinueConversation: c.conversation, ByRotation: true})
 		return err
 	})
 	if err != nil {

@@ -265,8 +265,11 @@ func (s *Service) stopAfterFailedEnable(ctx context.Context, sess *store.Sandbox
 // launchRequest is what a caller asks of one agent launch: the explicit
 // auth profile, and the prompt a resumed conversation continues with.
 type launchRequest struct {
-	Profile        string
-	ContinuePrompt string
+	Profile string
+	// ContinuePrompt is dropped when the launch resumes another
+	// conversation than ContinueConversation, if that is set.
+	ContinuePrompt       string
+	ContinueConversation string
 	// ByRotation marks a launch account rotation asked for; the binding it
 	// records is auth.SourceRotation (soft), not the operator's override.
 	ByRotation bool
@@ -298,7 +301,14 @@ func (s *Service) startAgentLocked(ctx context.Context, sess *store.Sandbox, bin
 	// that died, a daemon that was down (T-0034). The home keeps what its
 	// agent wrote, so the ID is collected now, before the task and the
 	// choice between a resume and a start look at it.
-	if s.settleConversation(ctx, exec, binding, ad, spec) {
+	settled := s.settleConversation(ctx, exec, binding, ad, spec)
+	if binding.NativeSessionID != "" {
+		// An agent that ended by itself was never stopped, which is where
+		// its last report is settled. A launch that gave the recorded
+		// conversation up wants a new one whatever the agent reported.
+		settled = s.settleReport(ctx, exec, binding, ad, spec) || settled
+	}
+	if settled {
 		if err := s.store.UpsertAgentBinding(ctx, binding); err != nil {
 			return err
 		}
@@ -447,9 +457,11 @@ func (s *Service) startAgentLocked(ctx context.Context, sess *store.Sandbox, bin
 	// (T-0024). A resumed conversation keeps its model and gets no --model,
 	// so the record of its first launch stands; a start, fresh or of a
 	// conversation that was never saved, is routed now that the profile is
-	// resolved and the start is certain.
+	// resolved and the start is certain. So is the resume of a conversation
+	// without an answered turn, which has no model to keep.
 	start := RecordedStartModel(binding)
-	if !resume {
+	spec.Unanswered = resume && spec.Options["model"] != "" && s.unanswered(ctx, exec, binding, ad, spec)
+	if !resume || spec.Unanswered {
 		if start, err = s.routeStartModel(sess, ad, &spec, policy); err != nil {
 			_ = s.transitionAgent(ctx, binding, EvFail, ptr(AgentRunning))
 			s.failAuthLaunch(ctx, prep, err)
@@ -458,7 +470,9 @@ func (s *Service) startAgentLocked(ctx context.Context, sess *store.Sandbox, bin
 	}
 	if resume {
 		nref := agent.NativeSessionRef{ID: binding.NativeSessionID, Source: binding.NativeSource}
-		spec.ContinuePrompt = req.ContinuePrompt
+		if req.ContinueConversation == "" || req.ContinueConversation == nref.ID {
+			spec.ContinuePrompt = req.ContinuePrompt
+		}
 		cmd, err = ad.ResumeCommand(spec, nref)
 		if err != nil {
 			_ = s.transitionAgent(ctx, binding, EvFail, ptr(AgentRunning))
@@ -515,6 +529,8 @@ func (s *Service) startAgentLocked(ctx context.Context, sess *store.Sandbox, bin
 	}
 	attempt, _ := json.Marshal(pending.record(notes.record(start.record(map[string]any{"launch_attempt": s.now(), "argv": cmd.Argv, "cwd": cmd.Cwd}))))
 	binding.LaunchConfig = attempt
+	// What the previous process said about its conversation ends with it.
+	s.forgetReports(sess.ID)
 	if err := s.store.UpsertAgentBinding(ctx, binding); err != nil {
 		return err
 	}
@@ -591,6 +607,22 @@ func (s *Service) noteConversationSeen(ctx context.Context, exec backend.Executo
 	if ad.ValidateState(ctx, exec, spec, agent.NativeSessionRef{ID: binding.NativeSessionID, Source: binding.NativeSource}) == nil {
 		binding.ConversationSeen = true
 	}
+}
+
+// unanswered reports whether the recorded conversation has no answer whose
+// model its resume would continue on. A check that fails leaves the resume
+// as it is for any other conversation.
+func (s *Service) unanswered(ctx context.Context, exec backend.Executor, binding *store.AgentBinding, ad agent.Adapter, spec agent.Spec) bool {
+	checker, ok := ad.(agent.AnswerChecker)
+	if !ok {
+		return false
+	}
+	answered, err := checker.HasAnswer(ctx, exec, spec, agent.NativeSessionRef{ID: binding.NativeSessionID, Source: binding.NativeSource})
+	if err != nil {
+		s.log.Warn("cannot tell whether the conversation has an answer; it resumes without the start model", "sandbox", binding.SandboxID, "error", err)
+		return false
+	}
+	return !answered
 }
 
 // neverSaved reports whether a failed state check means a conversation

@@ -72,8 +72,11 @@ func lenientModelSource(source string) bool {
 // route does not know it. A refused model that came from the configuration
 // is dropped with a warning instead, and the agent starts with the route's
 // primary. The caller runs it for every start, a fresh one and the restart
-// of a conversation that was never saved alike, and never for a resume: a
-// resumed conversation keeps its model and gets no --model.
+// of a conversation that was never saved alike, and for the resume of a
+// conversation without an answered turn (spec.Unanswered), where a refused
+// model is dropped whatever it came from: that agent was running, and a
+// switch of its profile must not fail on it. Any other resumed conversation
+// keeps its model and gets no --model.
 func (s *Service) routeStartModel(sess *store.Sandbox, ad agent.Adapter, spec *agent.Spec, policy Policy) (StartModel, error) {
 	start := StartModel{Model: policy.Model, Source: policy.ModelSource}
 	model := spec.Options["model"]
@@ -83,10 +86,10 @@ func (s *Service) routeStartModel(sess *store.Sandbox, ad agent.Adapter, spec *a
 	}
 	routed, err := router.RouteModel(model, *spec.Auth)
 	switch {
-	case err != nil && lenientModelSource(policy.ModelSource):
+	case err != nil && (lenientModelSource(policy.ModelSource) || spec.Unanswered):
 		delete(spec.Options, "model")
 		primary := spec.Auth.Models[auth.RolePrimary]
-		s.log.Warn("the configured start model is not in the route of the gateway profile; the agent starts with the route's primary model",
+		s.log.Warn("the start model is not in the route of the gateway profile; the agent starts with the route's primary model",
 			"sandbox", sess.Name, "model", model, "profile", spec.Auth.ProfileAlias, "primary", primary)
 		return StartModel{Model: primary, Source: ModelFromProfile, Replaced: model}, nil
 	case err != nil:
