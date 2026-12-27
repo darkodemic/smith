@@ -54,13 +54,13 @@ func installWorkspaceSim(h *harness) *workspaceSim {
 		if cmd.Stdin != nil {
 			data, _ = io.ReadAll(cmd.Stdin)
 		}
-		rt.State["fs:"+cmd.Argv[4]] = string(data)
-		rt.State["fsuser:"+cmd.Argv[4]] = cmd.User
+		rt.State.Set("fs:"+cmd.Argv[4], string(data))
+		rt.State.Set("fsuser:"+cmd.Argv[4], cmd.User)
 		return backend.ExecResult{}, nil
 	})
 	h.be.Handle("/bin/chmod", func(_ context.Context, rt *fake.Runtime, cmd backend.Command) (backend.ExecResult, error) {
 		if len(cmd.Argv) == 3 {
-			rt.State["mode:"+cmd.Argv[2]] = cmd.Argv[1]
+			rt.State.Set("mode:"+cmd.Argv[2], cmd.Argv[1])
 		}
 		return backend.ExecResult{}, nil
 	})
@@ -292,11 +292,11 @@ func TestTaskIsHandedOverAtTheFirstLaunchOfAConversation(t *testing.T) {
 
 	started := h.start("demo", false)
 	rt := h.be.Runtime(started.Run.RuntimeID)
-	if got, _ := rt.State["fs:/home/dev/.smith/task.md"].(string); got != task {
+	if got, _ := rt.State.Get("fs:/home/dev/.smith/task.md").(string); got != task {
 		t.Fatalf("task file = %q", got)
 	}
-	if rt.State["mode:/home/dev/.smith/task.md"] != "0600" || rt.State["fsuser:/home/dev/.smith/task.md"] != "dev" {
-		t.Fatalf("task file mode/user = %v %v", rt.State["mode:/home/dev/.smith/task.md"], rt.State["fsuser:/home/dev/.smith/task.md"])
+	if rt.State.Get("mode:/home/dev/.smith/task.md") != "0600" || rt.State.Get("fsuser:/home/dev/.smith/task.md") != "dev" {
+		t.Fatalf("task file mode/user = %v %v", rt.State.Get("mode:/home/dev/.smith/task.md"), rt.State.Get("fsuser:/home/dev/.smith/task.md"))
 	}
 	if p := h.procOf(rt); p == nil || flagValue(p.argv, "--task-file") != "/home/dev/.smith/task.md" {
 		t.Fatalf("agent argv must carry the task file: %+v", h.procOf(rt))

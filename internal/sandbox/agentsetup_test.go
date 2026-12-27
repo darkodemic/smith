@@ -42,11 +42,11 @@ func setupHarness(t *testing.T) (*harness, *agentsetup.Service) {
 			return backend.ExecResult{}, nil
 		}
 		entries := cmd.Argv[6:]
-		rt.State["setup-home"] = strings.Join(entries, ",")
-		rt.State["setup-home-user"] = cmd.User
+		rt.State.Set("setup-home", strings.Join(entries, ","))
+		rt.State.Set("setup-home-user", cmd.User)
 		var out strings.Builder
 		for _, e := range entries {
-			if rt.State["own:"+e] != nil {
+			if rt.State.Get("own:"+e) != nil {
 				out.WriteString("conflict " + e + "\n")
 			}
 		}
@@ -108,8 +108,8 @@ func TestCreateBindsTheNamedSetupAndStartMountsIt(t *testing.T) {
 	if mount == nil || mount.HostPath != setups.LiveDir("personal") {
 		t.Fatalf("mounts = %+v", rt.Spec.Mounts)
 	}
-	if rt.State["setup-home"] != ".agents" || rt.State["setup-home-user"] != "dev" {
-		t.Fatalf("home script: %v as %v", rt.State["setup-home"], rt.State["setup-home-user"])
+	if rt.State.Get("setup-home") != ".agents" || rt.State.Get("setup-home-user") != "dev" {
+		t.Fatalf("home script: %v as %v", rt.State.Get("setup-home"), rt.State.Get("setup-home-user"))
 	}
 	if started.Setup == nil || started.Setup.Applied != rev || len(started.Setup.HomeConflicts) != 0 {
 		t.Fatalf("after start: %+v", started.Setup)
@@ -213,7 +213,7 @@ func TestBindPinsAndConflictsAreReported(t *testing.T) {
 	if !found {
 		t.Fatalf("pinned mount missing: %+v", rt.Spec.Mounts)
 	}
-	rt.State["own:.agents"] = true
+	rt.State.Set("own:.agents", true)
 	if _, err := h.svc.Stop(h.ctx, h.oc(), "demo"); err != nil {
 		t.Fatal(err)
 	}
@@ -352,12 +352,12 @@ func TestPublishRefreshesRunningSandboxesThatFollowTheSetup(t *testing.T) {
 		t.Fatalf("refreshed = %v", res.Refreshed)
 	}
 	info, _ := h.svc.Inspect(h.ctx, "follows")
-	if rt := runtimeOf(t, h, info); rt.State["setup-home"] != ".agents" || info.Setup.Applied != res.RevisionID {
-		t.Fatalf("follows after refresh: %v %+v", rt.State["setup-home"], info.Setup)
+	if rt := runtimeOf(t, h, info); rt.State.Get("setup-home") != ".agents" || info.Setup.Applied != res.RevisionID {
+		t.Fatalf("follows after refresh: %v %+v", rt.State.Get("setup-home"), info.Setup)
 	}
 	pinned, _ := h.svc.Inspect(h.ctx, "pinned")
-	if rt := runtimeOf(t, h, pinned); rt.State["setup-home"] != ".old" {
-		t.Fatalf("pinned sandbox was refreshed: %v", rt.State["setup-home"])
+	if rt := runtimeOf(t, h, pinned); rt.State.Get("setup-home") != ".old" {
+		t.Fatalf("pinned sandbox was refreshed: %v", rt.State.Get("setup-home"))
 	}
 }
 

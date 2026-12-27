@@ -65,7 +65,7 @@ func TestStartWritesTheGitIdentity(t *testing.T) {
 	// the default stays the profile's, and ~/.gitconfig, which the agent
 	// may have written meanwhile, is not touched.
 	rt := h.be.Runtime(started.Run.RuntimeID)
-	rt.State["file:/home/dev/.gitconfig"] = "[user]\n\temail = agent@sandbox\n"
+	rt.State.Set("file:/home/dev/.gitconfig", "[user]\n\temail = agent@sandbox\n")
 	if _, err := h.auth.SetGitIdentity(ctx, "gh-acme", &gitident.Identity{Name: "Alice", Email: "alice@acme.example"}); err != nil {
 		t.Fatal(err)
 	}
