@@ -93,14 +93,16 @@ bsdtar -tf dist/packages/smith-host_*.deb        # works for .rpm and .pkg.tar.z
 
 The recipes are `packaging/nfpm/*.yaml`, **generated** from `internal/packaging` with the command `task nfpm-recipes`; the test `TestCommittedRecipesMatchRender` fails when the committed YAML differs from the generator. The content, the paths and the dependency table are changed in the Go code, not in the YAML.
 
-The version comes from `VERSION` (`git describe --tags --always --dirty`) and is mapped per format so that a development build sorts **after** the tag and **before** the next patch release:
+The version comes from `VERSION` (`git describe --tags --always --dirty`) and is mapped per format so that a development build sorts **after** the tag and **before** the next patch release, and a release candidate (`vX.Y.Z-rc.N`) **before** its release:
 
 | `git describe` | deb | rpm (Version-Release) | Arch (pkgver-pkgrel) |
 | --- | --- | --- | --- |
 | `v0.1.0` | `0.1.0-1` | `0.1.0-1` | `0.1.0-1` |
 | `v0.1.0-8-g0458e9d` | `0.1.0+dev.8.g0458e9d-1` | `0.1.0^dev.8.g0458e9d-1` | `0.1.0.dev.8.g0458e9d-1` |
 | `v0.1.0-8-g0458e9d-dirty` | `0.1.0+dev.8.g0458e9d.dirty-1` | `0.1.0^dev.8.g0458e9d.dirty-1` | `0.1.0.dev.8.g0458e9d.dirty-1` |
-| `v0.1.0-dirty` | refused | refused | refused |
+| `v0.2.0-rc.2` | `0.2.0~rc.2-1` | `0.2.0~rc.2-1` | `0.2.0rc.2-1` |
+| `v0.2.0-rc.2-27-ge952c6d` | `0.2.0~rc.2+dev.27.ge952c6d-1` | `0.2.0~rc.2^dev.27.ge952c6d-1` | `0.2.0rc.2.dev.27.ge952c6d-1` |
+| `v0.1.0-dirty`, `v0.2.0-rc.2-dirty` | refused | refused | refused |
 
 `task packages RELEASE=1` refuses everything except a clean tag. `SOURCE_DATE_EPOCH` is the date of the last commit (and the build date written into the binaries, so `smith version` shows the commit date, not the clock time), and the rpm `BUILDHOST` is a fixed name: two builds of the same commit give the same bytes, which is checked with `task packages PACKAGES=dist/packages-2 && diff dist/packages/SHA256SUMS dist/packages-2/SHA256SUMS`. Signing (D6) is prepared but turned off: an empty `SMITH_GPG_KEY_FILE` means an unsigned package.
 

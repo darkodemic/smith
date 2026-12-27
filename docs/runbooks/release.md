@@ -22,7 +22,7 @@ flowchart TD
 - `vMAJOR.MINOR.PATCH` is a release. Its notes are the section `## [MAJOR.MINOR.PATCH]` of the changelog.
 - `vMAJOR.MINOR.PATCH-rc.N` is a release candidate. Its notes are the section `## [Unreleased]`, and the Release is marked as a pre-release.
 
-Any other tag that starts with `v` is refused by the workflow.
+Any other tag that starts with `v` is refused by the workflow. That includes a number written with a leading zero (`v0.2.0-rc.03`, `v0.02.0`) and `-rc.0`: candidates count from 1. A refused tag stays in the repository like a failed one, so check the spelling before the push.
 
 A version number is used once. A pushed tag stays where it is, whether or not its run produced a Release (step 6), so the gates are tried on the local tag before the push (step 4).
 

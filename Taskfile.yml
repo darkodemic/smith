@@ -305,9 +305,9 @@ tasks:
   # Every native package into PACKAGES: smith as deb, Arch package and rpm;
   # smith-host as deb, Arch package and three rpm variants (fedora, suse,
   # el); plus SHA256SUMS. The version comes from VERSION (git describe): an
-  # exact tag is a release, a later commit a development version that sorts
-  # after it, a dirty tree at the tag is refused
-  # (internal/packaging/version.go).
+  # exact tag is a release or a release candidate, a later commit a
+  # development version that sorts after it, a dirty tree at the tag is
+  # refused (internal/packaging/version.go).
   packages:
     desc: Every native package and SHA256SUMS into dist/packages/
     deps: [package-build, units, image-helpers, completions, licenses]
