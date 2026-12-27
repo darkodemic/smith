@@ -79,6 +79,8 @@ packages:
   - pkg-config
   - cmake
   - ninja-build
+  # For the operator's agent hooks, as in the container image (ADR-0025 D7).
+  - python3
   - [docker-ce, "{{ .Args.DOCKER_VERSION }}"]
   - [docker-ce-cli, "{{ .Args.DOCKER_VERSION }}"]
   - containerd.io
@@ -138,7 +140,7 @@ runcmd:
   - [sh, -ec, "systemctl disable --now ssh.service ssh.socket 2>/dev/null || true; systemctl disable docker.service docker.socket containerd.service 2>/dev/null || true; systemctl enable smith-session.service"]
   # The session sshd configuration must parse with the installed sshd.
   - [sh, -ec, "ssh-keygen -q -t ed25519 -N '' -f /tmp/smith-build-hostkey && /usr/sbin/sshd -t -f /etc/smith/sshd_config -h /tmp/smith-build-hostkey && rm -f /tmp/smith-build-hostkey /tmp/smith-build-hostkey.pub"]
-  - [sh, -ec, "/usr/local/bin/mise --version && /usr/local/bin/gh --version && docker --version && docker compose version && docker buildx version"]
+  - [sh, -ec, "/usr/local/bin/mise --version && /usr/local/bin/gh --version && /usr/bin/python3 --version && docker --version && docker compose version && docker buildx version"]
   # No host keys and no cloud-init in the image: every sandbox gets its own
   # identity from its seed share, and nothing re-runs this configuration.
   - [sh, -ec, "rm -f /etc/ssh/ssh_host_* && umount /mnt/smith && rmdir /mnt/smith && cloud-init clean --logs && touch /etc/cloud/cloud-init.disabled"]
